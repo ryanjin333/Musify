@@ -227,7 +227,9 @@ final class PlaybackBar extends JPanel {
             icon.translate(x, y);
             icon.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             if (this == PLAY || this == PAUSE) {
-                icon.setColor(component.isEnabled() ? TEXT : MUTED);
+                icon.setColor(component.isEnabled() ? TEXT : SELECTED);
+                icon.fillOval(0, 0, getIconWidth(), getIconHeight());
+                icon.setColor(component.isEnabled() ? CANVAS : MUTED);
                 if (this == PAUSE) {
                     icon.fillRoundRect(12, 11, 4, 12, 2, 2);
                     icon.fillRoundRect(18, 11, 4, 12, 2, 2);

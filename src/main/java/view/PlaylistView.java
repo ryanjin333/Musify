@@ -261,8 +261,7 @@ public class PlaylistView extends JPanel {
         final JPopupMenu options = popupMenu();
         final JMenuItem play = menuItem("Play");
         final JMenuItem delete = menuItem("Delete");
-        play.addActionListener(event -> player.play(Collections.list(tracks.elements()),
-                trackList.getSelectedIndex()));
+        play.addActionListener(event -> playTrack(trackList.getSelectedIndex()));
         delete.addActionListener(event -> {
             final Entry playlist = playlistList.getSelectedValue();
             final Song song = trackList.getSelectedValue();
@@ -279,10 +278,15 @@ public class PlaylistView extends JPanel {
             public void mouseClicked(MouseEvent event) {
                 final int index = trackList.locationToIndex(event.getPoint());
                 final Rectangle row = trackList.getCellBounds(index, index);
-                if (SwingUtilities.isLeftMouseButton(event) && row != null && row.contains(event.getPoint())
-                        && event.getX() >= row.x + row.width - SongRow.MENU_WIDTH - 12) {
+                if (!SwingUtilities.isLeftMouseButton(event) || row == null || !row.contains(event.getPoint())) {
+                    return;
+                }
+                if (event.getX() >= row.x + row.width - SongRow.MENU_WIDTH - 12) {
                     trackList.setSelectedIndex(index);
                     showSongMenu(options, songOptions);
+                }
+                else if (event.getClickCount() == 2) {
+                    playTrack(index);
                 }
             }
         });
@@ -294,6 +298,12 @@ public class PlaylistView extends JPanel {
                 showSongMenu(options, songOptions);
             }
         });
+    }
+
+    private void playTrack(int index) {
+        if (index >= 0) {
+            player.play(Collections.list(tracks.elements()), index);
+        }
     }
 
     private void showSongMenu(JPopupMenu options, PopupToggle songOptions) {
