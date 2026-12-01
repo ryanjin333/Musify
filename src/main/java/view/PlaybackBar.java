@@ -32,8 +32,7 @@ final class PlaybackBar extends JPanel {
         super(new BorderLayout(18, 0));
         this.artwork = artwork;
         setOpaque(false);
-        final JPanel surface = new JPanel(new BorderLayout(24, 0));
-        surface.setOpaque(false);
+        final JPanel surface = panel(new BorderLayout(24, 0), SURFACE);
         surface.setBorder(BorderFactory.createEmptyBorder(10, 16, 10, 16));
         add(surface);
 
