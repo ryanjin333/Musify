@@ -31,7 +31,7 @@ public class PlaylistView extends JPanel {
     private final JLabel playlistName = label("", 34, Font.PLAIN, TEXT);
     private final JLabel trackCount = label("", 13, Font.PLAIN, MUTED);
     private final JLabel emptyTracks = label("", 14, Font.PLAIN, MUTED);
-    private final JPanel trackContent = new JPanel(new CardLayout());
+    private final LibraryScrollPane trackScroll = new LibraryScrollPane(trackList);
     private final JPanel accountSlot = new JPanel(new BorderLayout());
     private String username;
 
@@ -44,7 +44,7 @@ public class PlaylistView extends JPanel {
 
         setPreferredSize(new Dimension(1240, 700));
         setBackground(CANVAS);
-        setBorder(BorderFactory.createEmptyBorder(12, 12, 6, 12));
+        setBorder(BorderFactory.createEmptyBorder(12, 12, 0, 12));
         library.setOpaque(false);
         library.add(buildSidebar(), BorderLayout.WEST);
         library.add(buildTrackPane(), BorderLayout.CENTER);
@@ -106,7 +106,7 @@ public class PlaylistView extends JPanel {
         });
 
         sidebar.add(header, BorderLayout.NORTH);
-        sidebar.add(scroll(playlistList), BorderLayout.CENTER);
+        sidebar.add(new LibraryScrollPane(playlistList), BorderLayout.CENTER);
         accountSlot.setOpaque(false);
         sidebar.add(accountSlot, BorderLayout.SOUTH);
         return sidebar;
@@ -153,32 +153,23 @@ public class PlaylistView extends JPanel {
                 playlistMenu.getHeight() + POPUP_GAP));
         pane.add(heading, BorderLayout.NORTH);
 
-        final JPanel songs = new JPanel(new BorderLayout());
-        songs.setOpaque(false);
-        songs.add(SongRow.header(), BorderLayout.NORTH);
-
+        final JPanel columns = new JPanel(new BorderLayout());
+        columns.setOpaque(false);
+        columns.setBorder(BorderFactory.createEmptyBorder(0, 0, 9, 0));
+        columns.add(SongRow.header(), BorderLayout.NORTH);
+        trackScroll.setColumnHeaderView(columns);
+        trackScroll.getColumnHeader().setBackground(SURFACE);
+        trackScroll.getViewport().setBackground(SURFACE);
         trackList.setBackground(SURFACE);
         trackList.setFixedCellHeight(SongRow.HEIGHT);
         trackList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         trackList.setCellRenderer(new SongRow(artwork));
         installSongMenu();
 
-        trackContent.setBackground(SURFACE);
-        emptyTracks.setBorder(BorderFactory.createEmptyBorder(16, 12, 0, 12));
+        emptyTracks.setBorder(BorderFactory.createEmptyBorder(7, 12, 0, 12));
         emptyTracks.setVerticalAlignment(SwingConstants.TOP);
-        trackContent.add(scroll(trackList), "tracks");
-        trackContent.add(emptyTracks, "empty");
-        songs.add(trackContent, BorderLayout.CENTER);
-        pane.add(songs, BorderLayout.CENTER);
+        pane.add(trackScroll, BorderLayout.CENTER);
         return pane;
-    }
-
-    private JScrollPane scroll(JList<?> list) {
-        final JScrollPane scrollPane = new JScrollPane(list);
-        scrollPane.setBorder(BorderFactory.createEmptyBorder());
-        scrollPane.getViewport().setBackground(list.getBackground());
-        scrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        return scrollPane;
     }
 
     public void setAccountControl(JButton account) {
@@ -229,8 +220,10 @@ public class PlaylistView extends JPanel {
             trackCount.setText(count + (count == 1 ? " track" : " tracks"));
             emptyTracks.setText("This playlist is empty.");
         }
-        final CardLayout layout = (CardLayout) trackContent.getLayout();
-        layout.show(trackContent, tracks.isEmpty() ? "empty" : "tracks");
+        final Component content = tracks.isEmpty() ? emptyTracks : trackList;
+        if (trackScroll.getViewport().getView() != content) {
+            trackScroll.setViewportView(content);
+        }
     }
 
     void clearSession() {

@@ -52,10 +52,7 @@ final class SampleSongPicker extends JPanel {
         songs.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         songs.setFixedCellHeight(48);
         songs.setCellRenderer(new SuggestionRow(artwork));
-        final JScrollPane scroll = new JScrollPane(songs);
-        scroll.setBorder(BorderFactory.createEmptyBorder());
-        scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        add(scroll, BorderLayout.CENTER);
+        add(new LibraryScrollPane(songs), BorderLayout.CENTER);
 
         final JButton add = button("Add to playlist", SELECTED, TEXT);
         add.setEnabled(false);
