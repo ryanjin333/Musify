@@ -1,6 +1,7 @@
 package app;
 
 import data_access.FileUserDataAccessObject;
+import data_access.InMemoryPlaylistDataAccessObject;
 import entity.UserFactory;
 import interface_adapter.ViewManagerModel;
 import interface_adapter.logged_in.ChangePasswordController;
@@ -11,6 +12,9 @@ import interface_adapter.login.LoginPresenter;
 import interface_adapter.login.LoginViewModel;
 import interface_adapter.logout.LogoutController;
 import interface_adapter.logout.LogoutPresenter;
+import interface_adapter.playlist.PlaylistController;
+import interface_adapter.playlist.PlaylistPresenter;
+import interface_adapter.playlist.PlaylistViewModel;
 import interface_adapter.signup.SignupController;
 import interface_adapter.signup.SignupPresenter;
 import interface_adapter.signup.SignupViewModel;
@@ -23,11 +27,13 @@ import use_case.login.LoginOutputBoundary;
 import use_case.logout.LogoutInputBoundary;
 import use_case.logout.LogoutInteractor;
 import use_case.logout.LogoutOutputBoundary;
+import use_case.playlist.PlaylistInteractor;
 import use_case.signup.SignupInputBoundary;
 import use_case.signup.SignupInteractor;
 import use_case.signup.SignupOutputBoundary;
 import view.LoggedInView;
 import view.LoginView;
+import view.PlaylistView;
 import view.SignupView;
 import view.ViewManager;
 
@@ -76,6 +82,16 @@ public class AppBuilder {
         loggedInViewModel = new LoggedInViewModel();
         loggedInView = new LoggedInView(loggedInViewModel);
         cardPanel.add(loggedInView, LoggedInViewModel.VIEW_NAME);
+        return this;
+    }
+
+    public AppBuilder addPlaylistUseCases() {
+        final PlaylistViewModel playlistViewModel = new PlaylistViewModel();
+        final PlaylistPresenter playlistPresenter = new PlaylistPresenter(playlistViewModel);
+        final PlaylistInteractor playlistInteractor = new PlaylistInteractor(
+                new InMemoryPlaylistDataAccessObject(), playlistPresenter);
+        final PlaylistController playlistController = new PlaylistController(playlistInteractor);
+        loggedInView.setPlaylistView(new PlaylistView(playlistController, playlistViewModel));
         return this;
     }
 
@@ -129,7 +145,7 @@ public class AppBuilder {
     }
 
     public JFrame build() {
-        final JFrame application = new JFrame("User Login Example");
+        final JFrame application = new JFrame("Musify");
         application.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
 
         application.add(cardPanel);

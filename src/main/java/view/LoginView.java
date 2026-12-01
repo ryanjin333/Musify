@@ -137,6 +137,9 @@ public class LoginView extends JPanel implements ActionListener, LoginViewModelL
 
     private void setFields(LoginState state) {
         usernameInputField.setText(state.getUsername());
+        if (state.getPassword().isEmpty()) {
+            passwordInputField.setText("");
+        }
     }
 
     public void setLoginController(LoginController loginController) {

@@ -7,124 +7,87 @@ import interface_adapter.logged_in.LoggedInViewModelListener;
 import interface_adapter.logout.LogoutController;
 
 import javax.swing.*;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
 import java.awt.*;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
+import java.util.Arrays;
+
+import static view.LibraryStyle.*;
 
 /**
  * The View for when the user is logged into the program.
  */
-public class LoggedInView extends JPanel implements ActionListener, LoggedInViewModelListener {
-
+public class LoggedInView extends JPanel implements LoggedInViewModelListener {
     private final LoggedInViewModel loggedInViewModel;
-    private final JLabel passwordErrorField = new JLabel();
-    private ChangePasswordController changePasswordController = null;
+    private final JButton account = button("", SELECTED, SIDEBAR_TEXT);
+    private final JLabel accountName = label("", 13, Font.PLAIN, SIDEBAR_TEXT);
+    private ChangePasswordController changePasswordController;
     private LogoutController logoutController;
-
-    private final JLabel username;
-
-    private final JButton logOut;
-
-    private final JTextField passwordInputField = new JTextField(15);
-    private final JButton changePassword;
+    private PlaylistView playlistView;
 
     public LoggedInView(LoggedInViewModel loggedInViewModel) {
+        super(new BorderLayout());
         this.loggedInViewModel = loggedInViewModel;
         this.loggedInViewModel.addListener(this);
 
-        final JLabel title = new JLabel("Logged In Screen");
-        title.setAlignmentX(Component.CENTER_ALIGNMENT);
-
-        final LabelTextPanel passwordInfo = new LabelTextPanel(
-                new JLabel("Password"), passwordInputField);
-
-        final JLabel usernameInfo = new JLabel("Currently logged in: ");
-        username = new JLabel();
-
-        final JPanel buttons = new JPanel();
-        logOut = new JButton("Log Out");
-        buttons.add(logOut);
-
-        changePassword = new JButton("Change Password");
-        buttons.add(changePassword);
-
-        logOut.addActionListener(this);
-
-        this.setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
-
-        passwordInputField.getDocument().addDocumentListener(new DocumentListener() {
-
-            private void documentListenerHelper() {
-                final LoggedInState currentState = loggedInViewModel.getState();
-                currentState.setPassword(passwordInputField.getText());
-                loggedInViewModel.setState(currentState);
-            }
-
-            @Override
-            public void insertUpdate(DocumentEvent e) {
-                documentListenerHelper();
-            }
-
-            @Override
-            public void removeUpdate(DocumentEvent e) {
-                documentListenerHelper();
-            }
-
-            @Override
-            public void changedUpdate(DocumentEvent e) {
-                documentListenerHelper();
-            }
+        account.setLayout(new BorderLayout(8, 0));
+        account.setPreferredSize(new Dimension(0, 36));
+        account.setFocusPainted(false);
+        account.add(accountName, BorderLayout.CENTER);
+        account.add(label("⋯", 15, Font.PLAIN, SIDEBAR_TEXT), BorderLayout.EAST);
+        final JPopupMenu options = popupMenu();
+        final JMenuItem settings = menuItem("Settings");
+        settings.addActionListener(event -> changePassword());
+        final JMenuItem signOut = menuItem("Sign out");
+        signOut.addActionListener(event -> logoutController.execute());
+        options.add(settings);
+        options.add(signOut);
+        account.addActionListener(event -> {
+            final int menuHeight = options.getPreferredSize().height;
+            options.setPopupSize(account.getWidth(), menuHeight);
+            options.show(account, 0, -menuHeight - POPUP_GAP);
         });
-
-        changePassword.addActionListener(
-                // This creates an anonymous subclass of ActionListener and instantiates it.
-                evt -> {
-                    if (evt.getSource().equals(changePassword)) {
-                        final LoggedInState currentState = loggedInViewModel.getState();
-
-                        this.changePasswordController.execute(
-                                currentState.getUsername(),
-                                currentState.getPassword()
-                        );
-                    }
-                }
-        );
-
-        this.add(title);
-        this.add(usernameInfo);
-        this.add(username);
-
-        this.add(passwordInfo);
-        this.add(passwordErrorField);
-        this.add(buttons);
-    }
-
-    /**
-     * React to a button click that results in evt.
-     * @param evt the ActionEvent to react to
-     */
-    public void actionPerformed(ActionEvent evt) {
-        // TODO: execute the logout use case through the Controller
-        System.out.println("Click " + evt.getActionCommand());
     }
 
     public void setChangePasswordController(ChangePasswordController changePasswordController) {
         this.changePasswordController = changePasswordController;
     }
 
-    public void setLogoutController(LogoutController logoutController) {
-        // TODO: save the logout controller in the instance variable.
+    public void setPlaylistView(PlaylistView playlistView) {
+        this.playlistView = playlistView;
+        this.playlistView.setAccountControl(account);
+        this.add(playlistView, BorderLayout.CENTER);
     }
 
-    /**
-     * The logged-in state was updated.
-     */
+    public void setLogoutController(LogoutController logoutController) {
+        this.logoutController = logoutController;
+    }
+
     @Override
     public void stateChanged() {
-        LoggedInState state = loggedInViewModel.getState();
-        username.setText(state.getUsername());
+        final String username = loggedInViewModel.getState().getUsername();
+        accountName.setText(username);
+        account.getAccessibleContext().setAccessibleName(username + " account options");
+        if (playlistView != null && !username.isEmpty()) {
+            playlistView.loadPlaylists(username);
+        }
+    }
+
+    private void changePassword() {
+        final JPasswordField passwordField = new JPasswordField(18);
+        final JPanel settings = new JPanel(new BorderLayout(0, 8));
+        settings.add(new JLabel("New password"), BorderLayout.NORTH);
+        settings.add(passwordField, BorderLayout.CENTER);
+        final int answer = JOptionPane.showConfirmDialog(this, settings, "Settings",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (answer == JOptionPane.OK_OPTION) {
+            final char[] password = passwordField.getPassword();
+            passwordField.setText("");
+            try {
+                changePasswordController.execute(loggedInViewModel.getState().getUsername(), new String(password));
+            }
+            finally {
+                Arrays.fill(password, '\0');
+            }
+        }
     }
 
     /**
@@ -132,10 +95,9 @@ public class LoggedInView extends JPanel implements ActionListener, LoggedInView
      */
     @Override
     public void passwordChanged() {
-        LoggedInState state = loggedInViewModel.getState();
+        final LoggedInState state = loggedInViewModel.getState();
         if (state.getPasswordError() == null) {
-            JOptionPane.showMessageDialog(this, "password updated for " + state.getUsername());
-            passwordInputField.setText("");
+            JOptionPane.showMessageDialog(this, "Password updated for " + state.getUsername() + ".");
         }
         else {
             JOptionPane.showMessageDialog(this, state.getPasswordError());
