@@ -3,143 +3,53 @@ package view;
 import interface_adapter.login.LoginController;
 import interface_adapter.login.LoginState;
 import interface_adapter.login.LoginViewModel;
-
 import interface_adapter.login.LoginViewModelListener;
+
 import javax.swing.*;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
 import java.awt.*;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 
-/**
- * The View for when the user is logging into the program.
- */
-public class LoginView extends JPanel implements ActionListener, LoginViewModelListener {
-
+public class LoginView extends JPanel implements LoginViewModelListener {
     private final LoginViewModel loginViewModel;
+    private final AuthForm form = new AuthForm("Sign in");
+    private final JTextField username = new JTextField();
+    private final JPasswordField password = new JPasswordField();
+    private LoginController loginController;
 
-    private final JTextField usernameInputField = new JTextField(15);
-    private final JLabel loginErrorField = new JLabel();
-
-    private final JPasswordField passwordInputField = new JPasswordField(15);
-
-    private final JButton logIn;
-    private final JButton cancel;
-    private LoginController loginController = null;
-
-    public LoginView(LoginViewModel loginViewModel) {
-
+    public LoginView(LoginViewModel loginViewModel, Runnable showSignup) {
+        super(new BorderLayout());
         this.loginViewModel = loginViewModel;
-        this.loginViewModel.addListener(this);
+        loginViewModel.addListener(this);
 
-        final JLabel title = new JLabel("Login Screen");
-        title.setAlignmentX(Component.CENTER_ALIGNMENT);
-
-        final LabelTextPanel usernameInfo = new LabelTextPanel(
-                new JLabel("Username"), usernameInputField);
-        final LabelTextPanel passwordInfo = new LabelTextPanel(
-                new JLabel("Password"), passwordInputField);
-
-        final JPanel buttons = new JPanel();
-        logIn = new JButton("log in");
-        buttons.add(logIn);
-        cancel = new JButton("cancel");
-        buttons.add(cancel);
-
-        logIn.addActionListener(
-                new ActionListener() {
-                    public void actionPerformed(ActionEvent evt) {
-                        if (evt.getSource().equals(logIn)) {
-                            final LoginState currentState = loginViewModel.getState();
-
-                            loginController.execute(
-                                    currentState.getUsername(),
-                                    currentState.getPassword()
-                            );
-                        }
-                    }
-                }
-        );
-
-        cancel.addActionListener(this);
-
-        usernameInputField.getDocument().addDocumentListener(new DocumentListener() {
-
-            private void documentListenerHelper() {
-                final LoginState currentState = loginViewModel.getState();
-                currentState.setUsername(usernameInputField.getText());
-                loginViewModel.setState(currentState);
-            }
-
-            @Override
-            public void insertUpdate(DocumentEvent e) {
-                documentListenerHelper();
-            }
-
-            @Override
-            public void removeUpdate(DocumentEvent e) {
-                documentListenerHelper();
-            }
-
-            @Override
-            public void changedUpdate(DocumentEvent e) {
-                documentListenerHelper();
-            }
+        form.addField("Username", username);
+        form.addField("Password", password);
+        form.addActions("Sign in", this::submit, "Create an account", () -> {
+            password.setText("");
+            form.showError(null);
+            showSignup.run();
         });
-
-        this.setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
-
-        passwordInputField.getDocument().addDocumentListener(new DocumentListener() {
-
-            private void documentListenerHelper() {
-                final LoginState currentState = loginViewModel.getState();
-                currentState.setPassword(new String(passwordInputField.getPassword()));
-                loginViewModel.setState(currentState);
-            }
-
-            @Override
-            public void insertUpdate(DocumentEvent e) {
-                documentListenerHelper();
-            }
-
-            @Override
-            public void removeUpdate(DocumentEvent e) {
-                documentListenerHelper();
-            }
-
-            @Override
-            public void changedUpdate(DocumentEvent e) {
-                documentListenerHelper();
-            }
-        });
-
-        this.add(title);
-        this.add(usernameInfo);
-        this.add(loginErrorField);
-        this.add(passwordInfo);
-        this.add(buttons);
+        form.focusOnShow(username);
+        username.addActionListener(event -> password.requestFocusInWindow());
+        password.addActionListener(event -> submit());
+        add(form);
     }
 
-    /**
-     * React to a button click that results in evt.
-     * @param evt the ActionEvent to react to
-     */
-    public void actionPerformed(ActionEvent evt) {
-        System.out.println("Click " + evt.getActionCommand());
+    private void submit() {
+        final String enteredPassword = AuthForm.readPassword(password);
+        password.setText("");
+        loginController.execute(username.getText(), enteredPassword);
     }
 
     @Override
     public void stateChanged() {
-        setFields(loginViewModel.getState());
-        loginErrorField.setText(loginViewModel.getState().getLoginError());
-    }
-
-    private void setFields(LoginState state) {
-        usernameInputField.setText(state.getUsername());
-        if (state.getPassword().isEmpty()) {
-            passwordInputField.setText("");
+        final LoginState state = loginViewModel.getState();
+        if (state.getLoginError() == null) {
+            username.setText(state.getUsername());
+            password.setText("");
         }
+        else {
+            password.requestFocusInWindow();
+        }
+        form.showError(state.getLoginError());
     }
 
     public void setLoginController(LoginController loginController) {

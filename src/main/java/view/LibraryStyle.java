@@ -153,10 +153,11 @@ public final class LibraryStyle {
         @Override
         public void paint(Graphics graphics, JComponent component) {
             final AbstractButton button = (AbstractButton) component;
-            final ButtonModel model = button.getModel();
-            final boolean pressed = button.isEnabled() && model.isPressed() && model.isArmed();
             if (button.isContentAreaFilled()) {
-                fillRounded(graphics, button.getWidth(), button.getHeight(), pressed ? PRESSED : button.getBackground());
+                final ButtonModel model = button.getModel();
+                final boolean pressed = button.isEnabled() && model.isPressed() && model.isArmed();
+                final Color fill = pressed ? PRESSED : button.getBackground();
+                fillRounded(graphics, button.getWidth(), button.getHeight(), fill);
             }
             super.paint(graphics, component);
         }

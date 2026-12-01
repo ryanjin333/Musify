@@ -26,9 +26,13 @@ public class SignupPresenter implements SignupOutputBoundary {
     @Override
     public void prepareSuccessView(SignupOutputData response) {
         // On success, switch to the login view.
-        final LoginState loginState = loginViewModel.getState();
+        final LoginState loginState = new LoginState();
         loginState.setUsername(response.getUsername());
+        loginViewModel.setState(loginState);
         loginViewModel.notifyStateChanged();
+
+        signupViewModel.setError(null);
+        signupViewModel.notifyStateChanged();
 
         viewManagerModel.setState(LoginViewModel.VIEW_NAME);
         viewManagerModel.notifyViewChanged();
@@ -36,8 +40,7 @@ public class SignupPresenter implements SignupOutputBoundary {
 
     @Override
     public void prepareFailView(String error) {
-        final SignupState signupState = signupViewModel.getState();
-        signupState.setUsernameError(error);
+        signupViewModel.setError(error);
         signupViewModel.notifyStateChanged();
     }
 
