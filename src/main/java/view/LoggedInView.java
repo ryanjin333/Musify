@@ -110,4 +110,9 @@ public class LoggedInView extends JPanel implements LoggedInViewModelListener {
             JOptionPane.showMessageDialog(this, state.getPasswordError());
         }
     }
+
+    @Override
+    public void signOutFailed(String error) {
+        JOptionPane.showMessageDialog(this, error);
+    }
 }

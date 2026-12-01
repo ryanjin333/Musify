@@ -1,5 +1,6 @@
 package data_access;
 
+import entity.Playlist;
 import entity.Song;
 
 import java.net.URI;
@@ -77,6 +78,10 @@ public final class SampleSongs {
 
     public static List<Song> all() {
         return SONGS;
+    }
+
+    static Playlist initialPlaylist() {
+        return new Playlist("Sample Playlist", SONGS.subList(0, 2));
     }
 
     private static final class Album {

@@ -10,4 +10,6 @@ public interface LogoutOutputBoundary {
      */
     void prepareSuccessView(LogoutOutputData outputData);
 
+    void prepareFailView(String error);
+
 }

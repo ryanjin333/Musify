@@ -14,6 +14,10 @@ public class LoginController {
         this.loginUseCaseInteractor = loginUseCaseInteractor;
     }
 
+    public void resumeSession() {
+        loginUseCaseInteractor.resumeSession();
+    }
+
     /**
      * Executes the Login Use Case.
      * @param username the username of the user logging in

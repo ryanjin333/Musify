@@ -26,7 +26,12 @@ class LogoutInteractorTest {
                 assertEquals("Paul", user.getUsername());
                 assertNull(userRepository.getCurrentUsername());
             }
-};
+
+            @Override
+            public void prepareFailView(String error) {
+                fail(error);
+            }
+        };
 
         LogoutInputBoundary interactor = new LogoutInteractor(userRepository, successPresenter);
         interactor.execute();

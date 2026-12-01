@@ -2,6 +2,7 @@ package use_case.playlist;
 
 import entity.Playlist;
 import entity.Song;
+import use_case.StorageException;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -24,7 +25,7 @@ public class PlaylistInteractor implements PlaylistInputBoundary {
 
     @Override
     public void load(String username) {
-        presentPlaylists(username, null);
+        withStorage(() -> presentPlaylists(username, null));
     }
 
     @Override
@@ -35,8 +36,7 @@ public class PlaylistInteractor implements PlaylistInputBoundary {
             return;
         }
         final Playlist playlist = new Playlist(trimmedName, Collections.emptyList());
-        dataAccessObject.save(username, playlist);
-        presentPlaylists(username, playlist.getId());
+        withStorage(() -> savePlaylist(username, playlist));
     }
 
     @Override
@@ -51,8 +51,10 @@ public class PlaylistInteractor implements PlaylistInputBoundary {
 
     @Override
     public void delete(String username, UUID playlistId) {
-        dataAccessObject.delete(username, playlistId);
-        presentPlaylists(username, null);
+        withStorage(() -> {
+            dataAccessObject.delete(username, playlistId);
+            presentPlaylists(username, null);
+        });
     }
 
     @Override
@@ -81,14 +83,25 @@ public class PlaylistInteractor implements PlaylistInputBoundary {
     }
 
     private void withPlaylist(String username, UUID playlistId, Consumer<Playlist> action) {
-        final Optional<Playlist> playlist = dataAccessObject.findAll(username).stream()
-                .filter(item -> item.getId().equals(playlistId))
-                .findFirst();
-        if (playlist.isPresent()) {
-            action.accept(playlist.get());
+        withStorage(() -> {
+            final Optional<Playlist> playlist = dataAccessObject.findAll(username).stream()
+                    .filter(item -> item.getId().equals(playlistId))
+                    .findFirst();
+            if (playlist.isPresent()) {
+                action.accept(playlist.get());
+            }
+            else {
+                presenter.prepareFailView("Playlist no longer exists.");
+            }
+        });
+    }
+
+    private void withStorage(Runnable operation) {
+        try {
+            operation.run();
         }
-        else {
-            presenter.prepareFailView("Playlist no longer exists.");
+        catch (StorageException exception) {
+            presenter.prepareFailView("Could not access your saved playlists. Check Musify’s data folder.");
         }
     }
 

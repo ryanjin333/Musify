@@ -31,8 +31,7 @@ public class InMemoryPlaylistDataAccessObject implements PlaylistDataAccessInter
     private Map<UUID, Playlist> playlistsFor(String username) {
         return playlistsByUser.computeIfAbsent(username, user -> {
             final Map<UUID, Playlist> playlists = new LinkedHashMap<>();
-            final Playlist sample = new Playlist("Sample Playlist",
-                    SampleSongs.all().subList(0, 2));
+            final Playlist sample = SampleSongs.initialPlaylist();
             playlists.put(sample.getId(), sample);
             return playlists;
         });

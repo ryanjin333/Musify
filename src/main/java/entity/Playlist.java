@@ -11,13 +11,13 @@ public final class Playlist {
     private final List<Song> tracks;
 
     public Playlist(String name, List<Song> tracks) {
-        this(UUID.randomUUID(), name, Collections.unmodifiableList(new ArrayList<>(tracks)));
+        this(UUID.randomUUID(), name, tracks);
     }
 
-    private Playlist(UUID id, String name, List<Song> tracks) {
+    public Playlist(UUID id, String name, List<Song> tracks) {
         this.id = id;
         this.name = name;
-        this.tracks = tracks;
+        this.tracks = Collections.unmodifiableList(new ArrayList<>(tracks));
     }
 
     public UUID getId() {
@@ -33,7 +33,7 @@ public final class Playlist {
     }
 
     public Playlist withTracks(List<Song> tracks) {
-        return new Playlist(id, name, Collections.unmodifiableList(new ArrayList<>(tracks)));
+        return new Playlist(id, name, tracks);
     }
 
     public Playlist withName(String name) {
