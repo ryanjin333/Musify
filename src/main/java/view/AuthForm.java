@@ -56,6 +56,8 @@ final class AuthForm extends JPanel {
         primary.addActionListener(event -> submit.run());
 
         final JButton secondary = button(secondaryLabel, SURFACE, TEXT);
+        secondary.setContentAreaFilled(false);
+        secondary.setRequestFocusEnabled(false);
         secondary.addActionListener(event -> navigate.run());
         addRow(error, 8);
         addRow(primary, 6);
