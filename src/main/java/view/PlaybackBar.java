@@ -15,7 +15,7 @@ final class PlaybackBar extends JPanel {
     private final JLabel cover = new JLabel();
     private final JPanel songDetails = new JPanel(new CardLayout());
     private final JLabel emptyTitle = label("No song playing", 13, Font.PLAIN, MUTED);
-    private final JLabel title = label("", 13, Font.BOLD, TEXT);
+    private final JLabel title = label("", 13, Font.PLAIN, TEXT);
     private final JLabel artist = label("", 12, Font.PLAIN, MUTED);
     private final JButton previous = transportButton(TransportIcon.PREVIOUS);
     private final JButton toggle = transportButton(TransportIcon.PLAY);
@@ -38,10 +38,16 @@ final class PlaybackBar extends JPanel {
         info.setOpaque(false);
         info.setPreferredSize(new Dimension(225, 52));
         info.add(cover, BorderLayout.WEST);
-        final JPanel metadata = new JPanel(new GridLayout(2, 1));
+        final JPanel metadata = new JPanel();
+        metadata.setLayout(new BoxLayout(metadata, BoxLayout.Y_AXIS));
         metadata.setOpaque(false);
+        title.setAlignmentX(Component.LEFT_ALIGNMENT);
+        artist.setAlignmentX(Component.LEFT_ALIGNMENT);
+        metadata.add(Box.createVerticalGlue());
         metadata.add(title);
+        metadata.add(Box.createVerticalStrut(2));
         metadata.add(artist);
+        metadata.add(Box.createVerticalGlue());
         songDetails.setOpaque(false);
         songDetails.add(metadata, "song");
         songDetails.add(emptyTitle, "empty");
