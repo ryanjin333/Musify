@@ -1,5 +1,7 @@
 package interface_adapter.playlist;
 
+import entity.Song;
+
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
 import java.util.ArrayList;
@@ -43,9 +45,9 @@ public class PlaylistViewModel {
     public static final class Entry {
         private final UUID id;
         private final String name;
-        private final List<String> tracks;
+        private final List<Song> tracks;
 
-        public Entry(UUID id, String name, List<String> tracks) {
+        public Entry(UUID id, String name, List<Song> tracks) {
             this.id = id;
             this.name = name;
             this.tracks = tracks;
@@ -59,7 +61,7 @@ public class PlaylistViewModel {
             return name;
         }
 
-        public List<String> getTracks() {
+        public List<Song> getTracks() {
             return tracks;
         }
 

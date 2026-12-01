@@ -4,7 +4,6 @@ import entity.Playlist;
 import use_case.playlist.PlaylistDataAccessInterface;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,7 +32,7 @@ public class InMemoryPlaylistDataAccessObject implements PlaylistDataAccessInter
         return playlistsByUser.computeIfAbsent(username, user -> {
             final Map<UUID, Playlist> playlists = new LinkedHashMap<>();
             final Playlist sample = new Playlist("Sample Playlist",
-                    Arrays.asList("One More Time — Daft Punk", "Dreams — Fleetwood Mac"));
+                    SampleSongs.all().subList(0, 2));
             playlists.put(sample.getId(), sample);
             return playlists;
         });

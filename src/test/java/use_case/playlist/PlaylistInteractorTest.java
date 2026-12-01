@@ -2,6 +2,7 @@ package use_case.playlist;
 
 import data_access.InMemoryPlaylistDataAccessObject;
 import entity.Playlist;
+import entity.Song;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -44,6 +45,34 @@ class PlaylistInteractorTest {
         interactor.create("owner", "   ");
         assertEquals("Enter a playlist name.", presenter.error);
         assertEquals(playlistCount, storage.findAll("owner").size());
+    }
+
+    @Test
+    void addsAndRemovesSongsByIdWithinOnePlaylist() {
+        final Song song = new Song("one", "Song", "Artist", "Album", 195, null);
+        final Song duplicate = new Song("one", "Updated title", "Artist", "Album", 195, null);
+        interactor.create("owner", "First");
+        final UUID first = presenter.selectedId;
+        interactor.create("owner", "Second");
+        final UUID second = presenter.selectedId;
+        interactor.addSong("owner", first, song);
+        interactor.addSong("owner", second, song);
+        interactor.addSong("owner", first, duplicate);
+        assertEquals("This song is already in the playlist.", presenter.error);
+
+        interactor.removeSong("other", first, song.getId());
+        assertEquals("Playlist no longer exists.", presenter.error);
+        interactor.load("owner");
+        assertEquals(1, playlist(first).getTracks().size());
+
+        interactor.removeSong("owner", first, song.getId());
+        assertEquals(first, presenter.selectedId);
+        assertTrue(playlist(first).getTracks().isEmpty());
+        assertEquals(song, playlist(second).getTracks().get(0));
+    }
+
+    private Playlist playlist(UUID id) {
+        return presenter.playlists.stream().filter(playlist -> playlist.getId().equals(id)).findFirst().get();
     }
 
     private static final class TestPresenter implements PlaylistOutputBoundary {

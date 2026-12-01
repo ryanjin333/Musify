@@ -2,6 +2,7 @@ package app;
 
 import data_access.FileUserDataAccessObject;
 import data_access.InMemoryPlaylistDataAccessObject;
+import data_access.SampleSongs;
 import entity.UserFactory;
 import interface_adapter.ViewManagerModel;
 import interface_adapter.logged_in.ChangePasswordController;
@@ -91,7 +92,7 @@ public class AppBuilder {
         final PlaylistInteractor playlistInteractor = new PlaylistInteractor(
                 new InMemoryPlaylistDataAccessObject(), playlistPresenter);
         final PlaylistController playlistController = new PlaylistController(playlistInteractor);
-        loggedInView.setPlaylistView(new PlaylistView(playlistController, playlistViewModel));
+        loggedInView.setPlaylistView(new PlaylistView(playlistController, playlistViewModel, SampleSongs.all()));
         return this;
     }
 
