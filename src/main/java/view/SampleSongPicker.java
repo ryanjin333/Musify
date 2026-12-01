@@ -6,10 +6,9 @@ import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.*;
-import java.net.URI;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
+import java.util.function.Consumer;
 
 import static view.LibraryStyle.*;
 
@@ -17,26 +16,41 @@ final class SampleSongPicker extends JPanel {
     private final DefaultListModel<Song> results = new DefaultListModel<>();
     private final JList<Song> songs = new JList<>(results);
     private final JTextField query = new JTextField();
-    private final JLabel empty = label("No matching songs", 13, Font.PLAIN, MUTED);
-    private final JPanel resultPane = new JPanel(new CardLayout());
 
-    SampleSongPicker(List<Song> catalog, Map<URI, ImageIcon> covers) {
+    SampleSongPicker(List<Song> catalog, Consumer<Song> addSong, Runnable close) {
         super(new BorderLayout(0, 12));
-        setPreferredSize(new Dimension(600, 332));
-        query.getAccessibleContext().setAccessibleName("Search sample songs");
+        setOpaque(false);
+        setBorder(BorderFactory.createEmptyBorder(16, 14, 14, 14));
+        setPreferredSize(new Dimension(220, 0));
+        query.getAccessibleContext().setAccessibleName("Search suggested songs");
 
-        final JPanel search = new JPanel(new BorderLayout(0, 6));
-        search.add(label("Search sample songs", 13, Font.PLAIN, TEXT), BorderLayout.NORTH);
-        search.add(query, BorderLayout.CENTER);
-        add(search, BorderLayout.NORTH);
+        final JPanel header = new JPanel(new BorderLayout(0, 8));
+        header.setOpaque(false);
+        final JPanel heading = new JPanel(new BorderLayout());
+        heading.setOpaque(false);
+        heading.add(label("Suggested songs", 14, Font.BOLD, TEXT), BorderLayout.CENTER);
+        final JButton dismiss = button("×", SELECTED, TEXT);
+        dismiss.getAccessibleContext().setAccessibleName("Close suggested songs");
+        dismiss.addActionListener(event -> close.run());
+        heading.add(dismiss, BorderLayout.EAST);
+        header.add(heading, BorderLayout.NORTH);
+        header.add(query, BorderLayout.CENTER);
+        add(header, BorderLayout.NORTH);
 
         songs.setBackground(SURFACE);
         songs.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        songs.setFixedCellHeight(56);
-        songs.setCellRenderer(new SongRow(false, covers));
-        resultPane.add(new JScrollPane(songs), "results");
-        resultPane.add(empty, "empty");
-        add(resultPane, BorderLayout.CENTER);
+        songs.setFixedCellHeight(48);
+        songs.setCellRenderer(new SuggestionRow());
+        final JScrollPane scroll = new JScrollPane(songs);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        add(scroll, BorderLayout.CENTER);
+
+        final JButton add = button("Add to playlist", SELECTED, TEXT);
+        add.setEnabled(false);
+        songs.addListSelectionListener(event -> add.setEnabled(songs.getSelectedValue() != null));
+        add.addActionListener(event -> addSong.accept(songs.getSelectedValue()));
+        add(add, BorderLayout.SOUTH);
 
         query.getDocument().addDocumentListener(new DocumentListener() {
             @Override
@@ -57,20 +71,48 @@ final class SampleSongPicker extends JPanel {
         filter(catalog);
     }
 
-    Song getSelectedSong() {
-        return songs.getSelectedValue();
+    @Override
+    protected void paintComponent(Graphics graphics) {
+        fillRounded(graphics, getWidth(), getHeight(), SURFACE);
+        super.paintComponent(graphics);
     }
 
     private void filter(List<Song> catalog) {
         final String text = query.getText().trim().toLowerCase(Locale.ROOT);
         results.clear();
         for (Song song : catalog) {
-            final String metadata = song.getTitle() + " " + song.getArtist() + " " + song.getAlbum();
+            final String metadata = song.getTitle() + " " + song.getArtist();
             if (metadata.toLowerCase(Locale.ROOT).contains(text)) {
                 results.addElement(song);
             }
         }
-        final CardLayout layout = (CardLayout) resultPane.getLayout();
-        layout.show(resultPane, results.isEmpty() ? "empty" : "results");
+    }
+
+    private static final class SuggestionRow extends JPanel implements ListCellRenderer<Song> {
+        private final JLabel title = label("", 13, Font.PLAIN, TEXT);
+        private final JLabel artist = label("", 11, Font.PLAIN, MUTED);
+
+        SuggestionRow() {
+            super(new GridLayout(2, 1, 0, 2));
+            setOpaque(false);
+            setBorder(BorderFactory.createEmptyBorder(5, 8, 5, 8));
+            add(title);
+            add(artist);
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            fillRounded(graphics, getWidth(), getHeight(), getBackground());
+            super.paintComponent(graphics);
+        }
+
+        @Override
+        public Component getListCellRendererComponent(JList<? extends Song> list, Song song, int index,
+                                                       boolean selected, boolean focused) {
+            setBackground(selected ? SELECTED : list.getBackground());
+            title.setText(song.getTitle());
+            artist.setText(song.getArtist());
+            return this;
+        }
     }
 }

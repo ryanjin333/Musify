@@ -170,7 +170,7 @@ public final class LibraryStyle {
         }
     }
 
-    private static void fillRounded(Graphics graphics, int width, int height, Color fill) {
+    static void fillRounded(Graphics graphics, int width, int height, Color fill) {
         fillRounded(graphics, width, height, fill, CORNER_ARC);
     }
 

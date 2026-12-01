@@ -3,111 +3,114 @@ package view;
 import entity.Song;
 
 import javax.swing.*;
-import javax.imageio.ImageIO;
 import java.awt.*;
-import java.io.IOException;
-import java.io.InputStream;
-import java.net.URI;
-import java.net.URLConnection;
 import java.util.Locale;
-import java.util.Map;
-import java.util.concurrent.ExecutionException;
 
 import static view.LibraryStyle.*;
 
 final class SongRow extends JPanel implements ListCellRenderer<Song> {
+    static final int HEIGHT = 56;
+    static final int MENU_WIDTH = 36;
     private static final int COVER_SIZE = 38;
+    private static final int INSET = 12;
     private final JLabel index = label("", 12, Font.PLAIN, MUTED);
     private final JLabel cover = new JLabel();
     private final JLabel title = label("", 14, Font.PLAIN, TEXT);
     private final JLabel artist = label("", 12, Font.PLAIN, MUTED);
     private final JLabel album = label("", 12, Font.PLAIN, MUTED);
     private final JLabel duration = label("", 12, Font.PLAIN, MUTED);
-    private final boolean numbered;
-    private final Map<URI, ImageIcon> covers;
+    private final CoverArtwork artwork;
+    private Color highlight;
 
-    SongRow(boolean numbered, Map<URI, ImageIcon> covers) {
-        super(new BorderLayout(12, 0));
-        this.numbered = numbered;
-        this.covers = covers;
-        setBorder(BorderFactory.createEmptyBorder(7, 12, 7, 12));
+    SongRow(CoverArtwork artwork) {
+        super(new BorderLayout(INSET, 0));
+        this.artwork = artwork;
+        setOpaque(false);
+        addColumns(this, index, recording(), album, duration, menuLabel("⋯"));
+    }
 
+    static JComponent header() {
+        final JPanel header = new JPanel(new BorderLayout(INSET, 0));
+        header.setOpaque(false);
+        final JLabel time = label("Time", 12, Font.BOLD, MUTED);
+        time.setHorizontalAlignment(SwingConstants.TRAILING);
+        addColumns(header, label("#", 12, Font.BOLD, MUTED),
+                label("Title", 12, Font.BOLD, MUTED), label("Album", 12, Font.BOLD, MUTED),
+                time, menuLabel(""));
+        header.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, LINE),
+                BorderFactory.createEmptyBorder(0, INSET, 8, INSET)));
+        return header;
+    }
+
+    private static void addColumns(JPanel row, JLabel index, JComponent title, JLabel album,
+                                   JLabel time, JLabel menu) {
+        row.setBorder(BorderFactory.createEmptyBorder(7, INSET, 7, INSET));
+        index.setPreferredSize(new Dimension(20, 20));
+        index.setHorizontalAlignment(SwingConstants.CENTER);
+        album.setPreferredSize(new Dimension(118, 20));
+        time.setPreferredSize(new Dimension(34, 20));
+        final JPanel details = new JPanel(new BorderLayout(8, 0));
+        details.setOpaque(false);
+        final JPanel tail = new JPanel(new BorderLayout());
+        tail.setOpaque(false);
+        tail.add(time, BorderLayout.CENTER);
+        tail.add(menu, BorderLayout.EAST);
+        details.add(album, BorderLayout.CENTER);
+        details.add(tail, BorderLayout.EAST);
+        row.add(index, BorderLayout.WEST);
+        row.add(title, BorderLayout.CENTER);
+        row.add(details, BorderLayout.EAST);
+    }
+
+    private static JLabel menuLabel(String text) {
+        final JLabel menu = label(text, 16, Font.PLAIN, MUTED);
+        menu.setPreferredSize(new Dimension(MENU_WIDTH, 20));
+        menu.setHorizontalAlignment(SwingConstants.TRAILING);
+        return menu;
+    }
+
+    private JPanel recording() {
         final JPanel recording = new JPanel(new BorderLayout(10, 0));
         recording.setOpaque(false);
         cover.setPreferredSize(new Dimension(COVER_SIZE, COVER_SIZE));
-        cover.setOpaque(true);
-        cover.setBackground(SELECTED);
         cover.setHorizontalAlignment(SwingConstants.CENTER);
         recording.add(cover, BorderLayout.WEST);
-
         final JPanel name = new JPanel(new GridLayout(2, 1, 0, 1));
         name.setOpaque(false);
         name.add(title);
         name.add(artist);
         recording.add(name, BorderLayout.CENTER);
-        add(recording, BorderLayout.CENTER);
-
-        final JPanel details = new JPanel(new BorderLayout(12, 0));
-        details.setOpaque(false);
-        album.setPreferredSize(new Dimension(145, COVER_SIZE));
-        duration.setPreferredSize(new Dimension(40, COVER_SIZE));
-        duration.setHorizontalAlignment(SwingConstants.TRAILING);
-        details.add(album, BorderLayout.CENTER);
-        details.add(duration, BorderLayout.EAST);
-        add(details, BorderLayout.EAST);
-
-        if (numbered) {
-            index.setPreferredSize(new Dimension(22, COVER_SIZE));
-            index.setHorizontalAlignment(SwingConstants.TRAILING);
-            add(index, BorderLayout.WEST);
-        }
+        return recording;
     }
 
     @Override
     public Component getListCellRendererComponent(JList<? extends Song> list, Song song, int row,
                                                    boolean selected, boolean focused) {
-        setBackground(selected ? SELECTED : list.getBackground());
-        index.setText(numbered ? Integer.toString(row + 1) : "");
+        highlight = selected ? SELECTED : null;
+        index.setText(Integer.toString(row + 1));
         title.setText(song.getTitle());
         artist.setText(song.getArtist());
         album.setText(song.getAlbum());
-        final int seconds = song.getDurationSeconds();
-        duration.setText(String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60));
-        cover.setIcon(coverFor(song.getArtwork(), list));
+        duration.setHorizontalAlignment(SwingConstants.TRAILING);
+        duration.setText(formatTime(song.getDurationSeconds()));
+        cover.setIcon(artwork.icon(song.getArtwork(), COVER_SIZE));
         return this;
     }
 
-    private ImageIcon coverFor(URI artwork, JList<?> list) {
-        if (artwork != null && "https".equalsIgnoreCase(artwork.getScheme()) && !covers.containsKey(artwork)) {
-            covers.put(artwork, null);
-            new SwingWorker<ImageIcon, Void>() {
-                @Override
-                protected ImageIcon doInBackground() throws IOException {
-                    final URLConnection connection = artwork.toURL().openConnection();
-                    connection.setConnectTimeout(4000);
-                    connection.setReadTimeout(4000);
-                    try (InputStream stream = connection.getInputStream()) {
-                        final Image image = ImageIO.read(stream);
-                        return image == null ? null
-                                : new ImageIcon(image.getScaledInstance(COVER_SIZE, COVER_SIZE, Image.SCALE_SMOOTH));
-                    }
-                }
-
-                @Override
-                protected void done() {
-                    try {
-                        covers.put(artwork, get());
-                    }
-                    catch (ExecutionException exception) {
-                        covers.put(artwork, null);
-                    }
-                    catch (InterruptedException exception) {
-                        Thread.currentThread().interrupt();
-                    }
-                    list.repaint();
-                }
-            }.execute();
+    @Override
+    protected void paintComponent(Graphics graphics) {
+        if (highlight != null) {
+            final Graphics2D rounded = (Graphics2D) graphics.create();
+            rounded.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            rounded.setColor(highlight);
+            rounded.fillRoundRect(2, 2, getWidth() - 4, getHeight() - 4, 14, 14);
+            rounded.dispose();
         }
-        return covers.get(artwork);
+        super.paintComponent(graphics);
+    }
+
+    static String formatTime(int seconds) {
+        return String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
     }
 }

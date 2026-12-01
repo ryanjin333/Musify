@@ -1,0 +1,158 @@
+package view;
+
+import entity.Song;
+
+import javax.swing.*;
+import java.awt.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+import static view.LibraryStyle.*;
+
+final class PlaybackBar extends JPanel {
+    private final JLabel cover = new JLabel();
+    private final JLabel title = label("", 13, Font.BOLD, TEXT);
+    private final JLabel artist = label("", 12, Font.PLAIN, MUTED);
+    private final JLabel album = label("", 11, Font.PLAIN, MUTED);
+    private final JButton previous = button("‹", SELECTED, TEXT);
+    private final JButton toggle = button("▶", SELECTED, TEXT);
+    private final JButton next = button("›", SELECTED, TEXT);
+    private final JSlider progress = new JSlider(0, 1, 0);
+    private final JLabel elapsed = label("0:00", 11, Font.PLAIN, MUTED);
+    private final JLabel duration = label("0:00", 11, Font.PLAIN, MUTED);
+    private final Timer clock = new Timer(1000, event -> advance());
+    private final CoverArtwork artwork;
+    private List<Song> queue = Collections.emptyList();
+    private int current = -1;
+
+    PlaybackBar(CoverArtwork artwork) {
+        super(new BorderLayout(18, 0));
+        this.artwork = artwork;
+        setOpaque(false);
+        final JPanel surface = panel(new BorderLayout(24, 0), SURFACE);
+        surface.setBorder(BorderFactory.createEmptyBorder(10, 16, 10, 16));
+        add(surface);
+
+        final JPanel info = new JPanel(new BorderLayout(10, 0));
+        info.setOpaque(false);
+        info.setPreferredSize(new Dimension(225, 52));
+        info.add(cover, BorderLayout.WEST);
+        final JPanel metadata = new JPanel(new GridLayout(3, 1));
+        metadata.setOpaque(false);
+        metadata.add(title);
+        metadata.add(artist);
+        metadata.add(album);
+        info.add(metadata, BorderLayout.CENTER);
+        surface.add(info, BorderLayout.WEST);
+
+        final JPanel player = new JPanel(new BorderLayout(0, 3));
+        player.setOpaque(false);
+        final JPanel transport = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 0));
+        transport.setOpaque(false);
+        configure(previous, "Previous song");
+        configure(toggle, "Play demo");
+        configure(next, "Next song");
+        transport.add(previous);
+        transport.add(toggle);
+        transport.add(next);
+        player.add(transport, BorderLayout.NORTH);
+
+        final JPanel timeline = new JPanel(new BorderLayout(10, 0));
+        timeline.setOpaque(false);
+        progress.setOpaque(false);
+        progress.getAccessibleContext().setAccessibleName("Playback position");
+        progress.addChangeListener(event -> elapsed.setText(SongRow.formatTime(progress.getValue())));
+        timeline.add(elapsed, BorderLayout.WEST);
+        timeline.add(progress, BorderLayout.CENTER);
+        timeline.add(duration, BorderLayout.EAST);
+        player.add(timeline, BorderLayout.CENTER);
+        surface.add(player, BorderLayout.CENTER);
+
+        previous.addActionListener(event -> select(current - 1));
+        next.addActionListener(event -> select(current + 1));
+        toggle.addActionListener(event -> {
+            if (clock.isRunning()) {
+                clock.stop();
+            }
+            else {
+                if (progress.getValue() == progress.getMaximum()) {
+                    progress.setValue(0);
+                }
+                clock.start();
+            }
+            updateControls();
+        });
+        clear();
+    }
+
+    void play(List<Song> songs, int index) {
+        queue = new ArrayList<>(songs);
+        select(index);
+    }
+
+    void clear() {
+        clock.stop();
+        queue = Collections.emptyList();
+        current = -1;
+        progress.setMaximum(1);
+        progress.setValue(0);
+        duration.setText("0:00");
+        title.setText("No song playing");
+        artist.setText("");
+        album.setText("");
+        refreshArtwork();
+        updateControls();
+    }
+
+    void refreshArtwork() {
+        cover.setIcon(artwork.icon(current < 0 ? null : queue.get(current).getArtwork(), 48));
+    }
+
+    private void select(int index) {
+        if (index < 0 || index >= queue.size()) {
+            return;
+        }
+        current = index;
+        final Song song = queue.get(current);
+        title.setText(song.getTitle());
+        artist.setText(song.getArtist());
+        album.setText(song.getAlbum());
+        refreshArtwork();
+        progress.setMaximum(song.getDurationSeconds());
+        progress.setValue(0);
+        duration.setText(SongRow.formatTime(song.getDurationSeconds()));
+        clock.start();
+        updateControls();
+    }
+
+    private void advance() {
+        if (progress.getValueIsAdjusting()) {
+            return;
+        }
+        progress.setValue(progress.getValue() + 1);
+        if (progress.getValue() >= progress.getMaximum()) {
+            if (current + 1 < queue.size()) {
+                select(current + 1);
+            }
+            else {
+                clock.stop();
+                updateControls();
+            }
+        }
+    }
+
+    private void updateControls() {
+        previous.setEnabled(current > 0);
+        next.setEnabled(current >= 0 && current + 1 < queue.size());
+        toggle.setEnabled(current >= 0);
+        progress.setEnabled(current >= 0);
+        toggle.setText(clock.isRunning() ? "Ⅱ" : "▶");
+        configure(toggle, clock.isRunning() ? "Pause demo" : "Play demo");
+    }
+
+    private static void configure(JButton button, String description) {
+        button.getAccessibleContext().setAccessibleName(description);
+        button.setToolTipText(description);
+    }
+}

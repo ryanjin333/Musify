@@ -66,8 +66,13 @@ public class LoggedInView extends JPanel implements LoggedInViewModelListener {
         final String username = loggedInViewModel.getState().getUsername();
         accountName.setText(username);
         account.getAccessibleContext().setAccessibleName(username + " account options");
-        if (playlistView != null && !username.isEmpty()) {
-            playlistView.loadPlaylists(username);
+        if (playlistView != null) {
+            if (username.isEmpty()) {
+                playlistView.clearSession();
+            }
+            else {
+                playlistView.loadPlaylists(username);
+            }
         }
     }
 

@@ -7,10 +7,10 @@ import interface_adapter.playlist.PlaylistViewModel.Entry;
 
 import javax.swing.*;
 import java.awt.*;
-import java.net.URI;
-import java.util.HashMap;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
 import static view.LibraryStyle.*;
 
@@ -18,10 +18,11 @@ public class PlaylistView extends JPanel {
     private final PlaylistController controller;
     private final PlaylistViewModel viewModel;
     private final DefaultListModel<Entry> playlists = new DefaultListModel<>();
-    private final List<Song> sampleSongs;
-    private final Map<URI, ImageIcon> covers = new HashMap<>();
+    private final CoverArtwork artwork = new CoverArtwork(this::refreshArtwork);
+    private final PlaybackBar player = new PlaybackBar(artwork);
+    private final SampleSongPicker picker;
+    private final JPanel library = new JPanel(new BorderLayout(12, 0));
     private final JButton addSong = button("Add song", SELECTED, TEXT);
-    private final JButton removeSong = button("Remove song", SELECTED, TEXT);
     private final DefaultListModel<Song> tracks = new DefaultListModel<>();
     private final JList<Entry> playlistList = new JList<>(playlists);
     private final JList<Song> trackList = new JList<>(tracks);
@@ -34,16 +35,21 @@ public class PlaylistView extends JPanel {
     private String username;
 
     public PlaylistView(PlaylistController controller, PlaylistViewModel viewModel, List<Song> sampleSongs) {
-        super(new BorderLayout(12, 0));
+        super(new BorderLayout(0, 12));
         this.controller = controller;
         this.viewModel = viewModel;
-        this.sampleSongs = sampleSongs;
+        this.picker = new SampleSongPicker(sampleSongs, this::addSelectedSong, () -> showPicker(false));
 
-        setPreferredSize(new Dimension(860, 490));
+        setPreferredSize(new Dimension(1080, 560));
         setBackground(CANVAS);
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-        add(buildSidebar(), BorderLayout.WEST);
-        add(buildTrackPane(), BorderLayout.CENTER);
+        library.setOpaque(false);
+        library.add(buildSidebar(), BorderLayout.WEST);
+        library.add(buildTrackPane(), BorderLayout.CENTER);
+        library.add(picker, BorderLayout.EAST);
+        picker.setVisible(false);
+        add(library, BorderLayout.CENTER);
+        add(player, BorderLayout.SOUTH);
         playlistList.addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting()) {
                 showSelectedTracks();
@@ -126,11 +132,8 @@ public class PlaylistView extends JPanel {
         final JPanel songActions = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
         songActions.setOpaque(false);
         songActions.add(addSong);
-        songActions.add(Box.createHorizontalStrut(8));
-        songActions.add(removeSong);
         heading.add(songActions, BorderLayout.SOUTH);
-        addSong.addActionListener(event -> pickSong());
-        removeSong.addActionListener(event -> removeSelectedSong());
+        addSong.addActionListener(event -> showPicker(!picker.isVisible()));
 
         final JPopupMenu options = popupMenu();
         final JMenuItem rename = menuItem("Rename");
@@ -146,17 +149,13 @@ public class PlaylistView extends JPanel {
 
         final JPanel songs = new JPanel(new BorderLayout());
         songs.setOpaque(false);
-        final JLabel title = label("Tracks", 13, Font.BOLD, MUTED);
-        title.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 0, 1, 0, LINE),
-                BorderFactory.createEmptyBorder(0, 12, 10, 12)));
-        songs.add(title, BorderLayout.NORTH);
+        songs.add(SongRow.header(), BorderLayout.NORTH);
 
         trackList.setBackground(SURFACE);
-        trackList.setFixedCellHeight(56);
+        trackList.setFixedCellHeight(SongRow.HEIGHT);
         trackList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        trackList.setCellRenderer(new SongRow(true, covers));
-        trackList.addListSelectionListener(event -> removeSong.setEnabled(trackList.getSelectedIndex() >= 0));
+        trackList.setCellRenderer(new SongRow(artwork));
+        installSongMenu();
 
         trackContent.setBackground(SURFACE);
         emptyTracks.setBorder(BorderFactory.createEmptyBorder(16, 12, 0, 12));
@@ -186,6 +185,8 @@ public class PlaylistView extends JPanel {
     }
 
     private void refreshPlaylists() {
+        final boolean suggestionsOpen = picker.isVisible();
+        playlistList.getSelectionModel().setValueIsAdjusting(true);
         playlists.clear();
         int selectedIndex = -1;
         for (Entry entry : viewModel.getEntries()) {
@@ -197,14 +198,18 @@ public class PlaylistView extends JPanel {
         if (!playlists.isEmpty()) {
             playlistList.setSelectedIndex(selectedIndex < 0 ? 0 : selectedIndex);
         }
+        playlistList.getSelectionModel().setValueIsAdjusting(false);
         showSelectedTracks();
+        showPicker(suggestionsOpen && playlistList.getSelectedValue() != null);
     }
 
     private void showSelectedTracks() {
         final Entry selected = playlistList.getSelectedValue();
         playlistMenu.setEnabled(selected != null);
         addSong.setEnabled(selected != null);
-        removeSong.setEnabled(false);
+        if (selected == null) {
+            showPicker(false);
+        }
         tracks.clear();
         if (selected == null) {
             playlistName.setText("Playlists");
@@ -222,30 +227,73 @@ public class PlaylistView extends JPanel {
         layout.show(trackContent, tracks.isEmpty() ? "empty" : "tracks");
     }
 
-    private void pickSong() {
+    void clearSession() {
+        player.clear();
+        showPicker(false);
+    }
+
+    private void addSelectedSong(Song song) {
         final Entry playlist = playlistList.getSelectedValue();
-        if (playlist == null) {
-            return;
-        }
-        final SampleSongPicker picker = new SampleSongPicker(sampleSongs, covers);
-        final int answer = JOptionPane.showConfirmDialog(this, picker, "Add a song",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (answer == JOptionPane.OK_OPTION) {
-            final Song song = picker.getSelectedSong();
-            if (song == null) {
-                JOptionPane.showMessageDialog(this, "Select a song to add.");
-            }
-            else {
-                controller.addSong(username, playlist.getId(), song);
-            }
+        if (playlist != null && song != null) {
+            controller.addSong(username, playlist.getId(), song);
         }
     }
 
-    private void removeSelectedSong() {
-        final Entry playlist = playlistList.getSelectedValue();
-        final Song song = trackList.getSelectedValue();
-        if (playlist != null && song != null) {
-            controller.removeSong(username, playlist.getId(), song.getId());
+    private void showPicker(boolean visible) {
+        picker.setVisible(visible);
+        library.revalidate();
+        library.repaint();
+    }
+
+    private void refreshArtwork() {
+        trackList.repaint();
+        player.refreshArtwork();
+    }
+
+    private void installSongMenu() {
+        final JPopupMenu options = popupMenu();
+        final JMenuItem play = menuItem("Play");
+        final JMenuItem delete = menuItem("Delete");
+        play.addActionListener(event -> player.play(Collections.list(tracks.elements()),
+                trackList.getSelectedIndex()));
+        delete.addActionListener(event -> {
+            final Entry playlist = playlistList.getSelectedValue();
+            final Song song = trackList.getSelectedValue();
+            if (playlist != null && song != null) {
+                controller.removeSong(username, playlist.getId(), song.getId());
+            }
+        });
+        options.add(play);
+        options.add(delete);
+
+        trackList.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent event) {
+                final int index = trackList.locationToIndex(event.getPoint());
+                final Rectangle row = trackList.getCellBounds(index, index);
+                if (SwingUtilities.isLeftMouseButton(event) && row != null && row.contains(event.getPoint())
+                        && event.getX() >= row.x + row.width - SongRow.MENU_WIDTH - 12) {
+                    trackList.setSelectedIndex(index);
+                    showSongMenu(options);
+                }
+            }
+        });
+
+        trackList.getInputMap().put(KeyStroke.getKeyStroke("shift F10"), "songOptions");
+        trackList.getActionMap().put("songOptions", new AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent event) {
+                showSongMenu(options);
+            }
+        });
+    }
+
+    private void showSongMenu(JPopupMenu options) {
+        final int index = trackList.getSelectedIndex();
+        final Rectangle row = trackList.getCellBounds(index, index);
+        if (row != null) {
+            options.show(trackList, row.x + row.width - options.getPreferredSize().width - 12,
+                    row.y + row.height + POPUP_GAP);
         }
     }
 
