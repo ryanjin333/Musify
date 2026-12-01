@@ -3,6 +3,7 @@ package view;
 import entity.Song;
 
 import javax.swing.*;
+import javax.swing.plaf.basic.BasicSliderUI;
 import java.awt.*;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -65,6 +66,7 @@ final class PlaybackBar extends JPanel {
 
         final JPanel timeline = new JPanel(new BorderLayout(10, 0));
         timeline.setOpaque(false);
+        progress.setUI(new TimelineUI(progress));
         progress.setOpaque(false);
         progress.getAccessibleContext().setAccessibleName("Playback position");
         progress.addChangeListener(event -> elapsed.setText(SongRow.formatTime(progress.getValue())));
@@ -158,11 +160,51 @@ final class PlaybackBar extends JPanel {
     private static JButton transportButton(TransportIcon icon) {
         final JButton button = button("", SELECTED, TEXT);
         button.setContentAreaFilled(false);
+        button.setFocusPainted(false);
         button.setPreferredSize(new Dimension(38, 38));
         button.setBorder(BorderFactory.createEmptyBorder());
         button.setIcon(icon);
         button.setDisabledIcon(icon);
         return button;
+    }
+
+    private static final class TimelineUI extends BasicSliderUI {
+        private static final int TRACK_HEIGHT = 4;
+
+        TimelineUI(JSlider slider) {
+            super(slider);
+        }
+
+        @Override
+        protected Dimension getThumbSize() {
+            return new Dimension(12, 12);
+        }
+
+        @Override
+        public void paintTrack(Graphics graphics) {
+            final Graphics2D timeline = (Graphics2D) graphics.create();
+            timeline.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            final int y = trackRect.y + (trackRect.height - TRACK_HEIGHT) / 2;
+            timeline.setColor(SELECTED);
+            timeline.fillRoundRect(trackRect.x, y, trackRect.width, TRACK_HEIGHT, TRACK_HEIGHT, TRACK_HEIGHT);
+            final int first = xPositionForValue(slider.getMinimum());
+            final int current = xPositionForValue(slider.getValue());
+            if (slider.isEnabled() && first != current) {
+                timeline.setColor(TEXT);
+                timeline.fillRoundRect(Math.min(first, current), y, Math.abs(current - first),
+                        TRACK_HEIGHT, TRACK_HEIGHT, TRACK_HEIGHT);
+            }
+            timeline.dispose();
+        }
+
+        @Override
+        public void paintThumb(Graphics graphics) {
+            final Graphics2D thumb = (Graphics2D) graphics.create();
+            thumb.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            thumb.setColor(slider.isEnabled() ? TEXT : SELECTED);
+            thumb.fillOval(thumbRect.x, thumbRect.y, thumbRect.width, thumbRect.height);
+            thumb.dispose();
+        }
     }
 
     private enum TransportIcon implements Icon {
