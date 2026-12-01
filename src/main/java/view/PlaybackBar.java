@@ -29,12 +29,10 @@ final class PlaybackBar extends JPanel {
     private int current = -1;
 
     PlaybackBar(CoverArtwork artwork) {
-        super(new BorderLayout(18, 0));
+        super(new BorderLayout(24, 0));
         this.artwork = artwork;
         setOpaque(false);
-        final JPanel surface = panel(new BorderLayout(24, 0), SURFACE);
-        surface.setBorder(BorderFactory.createEmptyBorder(10, 16, 10, 16));
-        add(surface);
+        setBorder(BorderFactory.createEmptyBorder(3, 16, 3, 16));
 
         final JPanel info = new JPanel(new BorderLayout(10, 0));
         info.setOpaque(false);
@@ -48,7 +46,7 @@ final class PlaybackBar extends JPanel {
         songDetails.add(metadata, "song");
         songDetails.add(emptyTitle, "empty");
         info.add(songDetails, BorderLayout.CENTER);
-        surface.add(info, BorderLayout.WEST);
+        add(info, BorderLayout.WEST);
 
         final JPanel player = new JPanel(new BorderLayout(0, 3));
         player.setOpaque(false);
@@ -72,7 +70,7 @@ final class PlaybackBar extends JPanel {
         timeline.add(progress, BorderLayout.CENTER);
         timeline.add(duration, BorderLayout.EAST);
         player.add(timeline, BorderLayout.CENTER);
-        surface.add(player, BorderLayout.CENTER);
+        add(player, BorderLayout.CENTER);
 
         previous.addActionListener(event -> select(current - 1));
         next.addActionListener(event -> select(current + 1));

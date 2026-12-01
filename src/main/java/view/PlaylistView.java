@@ -36,7 +36,7 @@ public class PlaylistView extends JPanel {
     private String username;
 
     public PlaylistView(PlaylistController controller, PlaylistViewModel viewModel, List<Song> sampleSongs) {
-        super(new BorderLayout(0, 12));
+        super(new BorderLayout(0, 6));
         this.controller = controller;
         this.viewModel = viewModel;
         this.picker = new SampleSongPicker(sampleSongs, artwork, this::addSelectedSong, () -> showPicker(false));
@@ -44,7 +44,7 @@ public class PlaylistView extends JPanel {
 
         setPreferredSize(new Dimension(1240, 700));
         setBackground(CANVAS);
-        setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        setBorder(BorderFactory.createEmptyBorder(12, 12, 6, 12));
         library.setOpaque(false);
         library.add(buildSidebar(), BorderLayout.WEST);
         library.add(buildTrackPane(), BorderLayout.CENTER);
