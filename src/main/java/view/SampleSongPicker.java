@@ -34,6 +34,8 @@ final class SampleSongPicker extends JPanel {
         heading.setOpaque(false);
         heading.add(label("Suggested songs", 14, Font.BOLD, TEXT), BorderLayout.CENTER);
         final JButton dismiss = button("×", SELECTED, TEXT);
+        dismiss.setPreferredSize(new Dimension(24, 24));
+        dismiss.setBorder(BorderFactory.createEmptyBorder());
         dismiss.getAccessibleContext().setAccessibleName("Close suggested songs");
         dismiss.addActionListener(event -> close.run());
         heading.add(dismiss, BorderLayout.EAST);

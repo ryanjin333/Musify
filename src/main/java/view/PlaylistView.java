@@ -133,6 +133,8 @@ public class PlaylistView extends JPanel {
         heading.add(trackCount, BorderLayout.CENTER);
         final JPanel songActions = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
         songActions.setOpaque(false);
+        addSong.setFont(addSong.getFont().deriveFont(Font.PLAIN, 12f));
+        addSong.setBorder(BorderFactory.createEmptyBorder(5, 9, 5, 9));
         songActions.add(addSong);
         heading.add(songActions, BorderLayout.SOUTH);
         addSong.addActionListener(event -> showPicker(!picker.isVisible()));

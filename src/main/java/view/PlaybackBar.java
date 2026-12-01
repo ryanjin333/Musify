@@ -17,9 +17,9 @@ final class PlaybackBar extends JPanel {
     private final JLabel title = label("", 13, Font.BOLD, TEXT);
     private final JLabel artist = label("", 12, Font.PLAIN, MUTED);
     private final JLabel album = label("", 11, Font.PLAIN, MUTED);
-    private final JButton previous = button("‹", SELECTED, TEXT);
-    private final JButton toggle = button("▶", SELECTED, TEXT);
-    private final JButton next = button("›", SELECTED, TEXT);
+    private final JButton previous = transportButton(TransportIcon.PREVIOUS);
+    private final JButton toggle = transportButton(TransportIcon.PLAY);
+    private final JButton next = transportButton(TransportIcon.NEXT);
     private final JSlider progress = new JSlider(0, 1, 0);
     private final JLabel elapsed = label("0:00", 11, Font.PLAIN, MUTED);
     private final JLabel duration = label("0:00", 11, Font.PLAIN, MUTED);
@@ -58,10 +58,9 @@ final class PlaybackBar extends JPanel {
         configure(previous, "Previous song");
         configure(toggle, "Play demo");
         configure(next, "Next song");
-        for (JButton control : new JButton[]{previous, toggle, next}) {
-            control.setContentAreaFilled(false);
-            transport.add(control);
-        }
+        transport.add(previous);
+        transport.add(toggle);
+        transport.add(next);
         player.add(transport, BorderLayout.NORTH);
 
         final JPanel timeline = new JPanel(new BorderLayout(10, 0));
@@ -152,8 +151,61 @@ final class PlaybackBar extends JPanel {
         next.setEnabled(current >= 0 && current + 1 < queue.size());
         toggle.setEnabled(current >= 0);
         progress.setEnabled(current >= 0);
-        toggle.setText(clock.isRunning() ? "Ⅱ" : "▶");
+        toggle.setIcon(clock.isRunning() ? TransportIcon.PAUSE : TransportIcon.PLAY);
         configure(toggle, clock.isRunning() ? "Pause demo" : "Play demo");
+    }
+
+    private static JButton transportButton(TransportIcon icon) {
+        final JButton button = button("", SELECTED, TEXT);
+        button.setContentAreaFilled(false);
+        button.setPreferredSize(new Dimension(38, 38));
+        button.setBorder(BorderFactory.createEmptyBorder());
+        button.setIcon(icon);
+        button.setDisabledIcon(icon);
+        return button;
+    }
+
+    private enum TransportIcon implements Icon {
+        PREVIOUS, PLAY, PAUSE, NEXT;
+
+        @Override
+        public int getIconWidth() {
+            return 34;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return 34;
+        }
+
+        @Override
+        public void paintIcon(Component component, Graphics graphics, int x, int y) {
+            final Graphics2D icon = (Graphics2D) graphics.create();
+            icon.translate(x, y);
+            icon.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            if (this == PLAY || this == PAUSE) {
+                icon.setColor(component.isEnabled() ? TEXT : SELECTED);
+                icon.fillOval(0, 0, 34, 34);
+                icon.setColor(component.isEnabled() ? CANVAS : MUTED);
+                if (this == PAUSE) {
+                    icon.fillRoundRect(12, 11, 4, 12, 2, 2);
+                    icon.fillRoundRect(18, 11, 4, 12, 2, 2);
+                }
+                else {
+                    icon.fillPolygon(new int[]{13, 13, 23}, new int[]{10, 24, 17}, 3);
+                }
+            }
+            else {
+                icon.setColor(component.isEnabled() ? TEXT : MUTED);
+                if (this == PREVIOUS) {
+                    icon.translate(34, 0);
+                    icon.scale(-1, 1);
+                }
+                icon.fillPolygon(new int[]{9, 9, 21}, new int[]{10, 24, 17}, 3);
+                icon.fillRoundRect(22, 10, 3, 14, 2, 2);
+            }
+            icon.dispose();
+        }
     }
 
     private static void configure(JButton button, String description) {
