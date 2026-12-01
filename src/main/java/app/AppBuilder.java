@@ -73,7 +73,10 @@ public class AppBuilder {
 
     public AppBuilder addLoginView() {
         loginViewModel = new LoginViewModel();
-        loginView = new LoginView(loginViewModel);
+        loginView = new LoginView(loginViewModel, () -> {
+            viewManagerModel.setState(SignupViewModel.VIEW_NAME);
+            viewManagerModel.notifyViewChanged();
+        });
         cardPanel.add(loginView, LoginViewModel.VIEW_NAME);
         return this;
     }
@@ -149,8 +152,9 @@ public class AppBuilder {
         application.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
 
         application.add(cardPanel);
+        application.setMinimumSize(new Dimension(580, 510));
 
-        viewManagerModel.setState(SignupViewModel.VIEW_NAME);
+        viewManagerModel.setState(LoginViewModel.VIEW_NAME);
         viewManagerModel.notifyViewChanged();
 
         return application;
