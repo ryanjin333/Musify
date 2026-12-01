@@ -40,10 +40,12 @@ public class LoggedInView extends JPanel implements LoggedInViewModelListener {
         signOut.addActionListener(event -> logoutController.execute());
         options.add(settings);
         options.add(signOut);
+        final PopupToggle accountOptions = new PopupToggle(account, options);
         account.addActionListener(event -> {
             final int menuHeight = options.getPreferredSize().height;
             options.setPopupSize(account.getWidth(), menuHeight);
-            options.show(account, 0, -menuHeight - POPUP_GAP);
+            accountOptions.toggle(new Rectangle(0, 0, account.getWidth(), account.getHeight()),
+                    0, -menuHeight - POPUP_GAP);
         });
     }
 
@@ -66,8 +68,13 @@ public class LoggedInView extends JPanel implements LoggedInViewModelListener {
         final String username = loggedInViewModel.getState().getUsername();
         accountName.setText(username);
         account.getAccessibleContext().setAccessibleName(username + " account options");
-        if (playlistView != null && !username.isEmpty()) {
-            playlistView.loadPlaylists(username);
+        if (playlistView != null) {
+            if (username.isEmpty()) {
+                playlistView.clearSession();
+            }
+            else {
+                playlistView.loadPlaylists(username);
+            }
         }
     }
 
@@ -102,5 +109,10 @@ public class LoggedInView extends JPanel implements LoggedInViewModelListener {
         else {
             JOptionPane.showMessageDialog(this, state.getPasswordError());
         }
+    }
+
+    @Override
+    public void signOutFailed(String error) {
+        JOptionPane.showMessageDialog(this, error);
     }
 }

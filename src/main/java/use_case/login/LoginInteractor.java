@@ -1,6 +1,7 @@
 package use_case.login;
 
 import entity.User;
+import use_case.StorageException;
 
 /**
  * The Login Interactor.
@@ -19,23 +20,34 @@ public class LoginInteractor implements LoginInputBoundary {
     public void execute(LoginInputData loginInputData) {
         final String username = loginInputData.getUsername();
         final String password = loginInputData.getPassword();
-        if (!userDataAccessObject.existsByName(username)) {
+        final User user = userDataAccessObject.get(username);
+        if (user == null) {
             loginPresenter.prepareFailView(username + ": Account does not exist.");
         }
+        else if (!password.equals(user.getPassword())) {
+            loginPresenter.prepareFailView("Incorrect password for \"" + username + "\".");
+        }
         else {
-            final String pwd = userDataAccessObject.get(username).getPassword();
-            if (!password.equals(pwd)) {
-                loginPresenter.prepareFailView("Incorrect password for \"" + username + "\".");
-            }
-            else {
-
-                final User user = userDataAccessObject.get(loginInputData.getUsername());
-
+            try {
                 userDataAccessObject.setCurrentUsername(username);
-
-                final LoginOutputData loginOutputData = new LoginOutputData(user.getName());
-                loginPresenter.prepareSuccessView(loginOutputData);
+                loginPresenter.prepareSuccessView(new LoginOutputData(username));
             }
+            catch (StorageException exception) {
+                loginPresenter.prepareFailView("Could not save your session. Check that Musify can write to its data folder.");
+            }
+        }
+    }
+
+    @Override
+    public void resumeSession() {
+        try {
+            final String username = userDataAccessObject.getCurrentUsername();
+            if (username != null && userDataAccessObject.existsByName(username)) {
+                loginPresenter.prepareSuccessView(new LoginOutputData(username));
+            }
+        }
+        catch (StorageException exception) {
+            loginPresenter.prepareFailView("Could not restore your session. Please sign in again.");
         }
     }
 }

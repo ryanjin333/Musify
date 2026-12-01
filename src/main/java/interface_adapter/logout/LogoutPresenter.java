@@ -38,4 +38,9 @@ public class LogoutPresenter implements LogoutOutputBoundary {
         this.viewManagerModel.setState(LoginViewModel.VIEW_NAME);
         this.viewManagerModel.notifyViewChanged();
     }
+
+    @Override
+    public void prepareFailView(String error) {
+        loggedInViewModel.notifySignOutError(error);
+    }
 }

@@ -1,7 +1,8 @@
 package app;
 
 import data_access.FileUserDataAccessObject;
-import data_access.InMemoryPlaylistDataAccessObject;
+import data_access.FilePlaylistDataAccessObject;
+import data_access.SampleSongs;
 import entity.UserFactory;
 import interface_adapter.ViewManagerModel;
 import interface_adapter.logged_in.ChangePasswordController;
@@ -39,6 +40,8 @@ import view.ViewManager;
 
 import javax.swing.*;
 import java.awt.*;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 
 public class AppBuilder {
     private final JPanel cardPanel = new JPanel();
@@ -47,11 +50,8 @@ public class AppBuilder {
     final ViewManagerModel viewManagerModel = new ViewManagerModel();
     ViewManager viewManager = new ViewManager(cardPanel, cardLayout, viewManagerModel);
 
-    // set which data access implementation to use, can be any
-    // of the classes from the data_access package
-
-    // DAO version using local file storage
-    final FileUserDataAccessObject userDataAccessObject = new FileUserDataAccessObject("users.csv", userFactory);
+    private final Path storageDirectory;
+    private final FileUserDataAccessObject userDataAccessObject;
 
     private SignupView signupView;
     private SignupViewModel signupViewModel;
@@ -59,8 +59,16 @@ public class AppBuilder {
     private LoggedInViewModel loggedInViewModel;
     private LoggedInView loggedInView;
     private LoginView loginView;
+    private LoginController loginController;
 
     public AppBuilder() {
+        this(Paths.get(System.getProperty("user.home"), ".musify"), Paths.get("users.csv"));
+    }
+
+    AppBuilder(Path storageDirectory, Path legacyAccounts) {
+        this.storageDirectory = storageDirectory;
+        userDataAccessObject = new FileUserDataAccessObject(
+                storageDirectory.resolve("users.csv"), legacyAccounts, userFactory);
         cardPanel.setLayout(cardLayout);
     }
 
@@ -92,9 +100,9 @@ public class AppBuilder {
         final PlaylistViewModel playlistViewModel = new PlaylistViewModel();
         final PlaylistPresenter playlistPresenter = new PlaylistPresenter(playlistViewModel);
         final PlaylistInteractor playlistInteractor = new PlaylistInteractor(
-                new InMemoryPlaylistDataAccessObject(), playlistPresenter);
+                new FilePlaylistDataAccessObject(storageDirectory.resolve("playlists")), playlistPresenter);
         final PlaylistController playlistController = new PlaylistController(playlistInteractor);
-        loggedInView.setPlaylistView(new PlaylistView(playlistController, playlistViewModel));
+        loggedInView.setPlaylistView(new PlaylistView(playlistController, playlistViewModel, SampleSongs.all()));
         return this;
     }
 
@@ -115,7 +123,7 @@ public class AppBuilder {
         final LoginInputBoundary loginInteractor = new LoginInteractor(
                 userDataAccessObject, loginOutputBoundary);
 
-        LoginController loginController = new LoginController(loginInteractor);
+        loginController = new LoginController(loginInteractor);
         loginView.setLoginController(loginController);
         return this;
     }
@@ -156,6 +164,9 @@ public class AppBuilder {
 
         viewManagerModel.setState(LoginViewModel.VIEW_NAME);
         viewManagerModel.notifyViewChanged();
+        if (loginController != null) {
+            loginController.resumeSession();
+        }
 
         return application;
     }

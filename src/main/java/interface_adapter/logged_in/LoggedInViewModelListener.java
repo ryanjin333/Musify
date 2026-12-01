@@ -11,4 +11,6 @@ public interface LoggedInViewModelListener {
    * A password change attempt occurred.
    */
   void passwordChanged();
+
+  void signOutFailed(String error);
 }

@@ -37,4 +37,10 @@ public class LoggedInViewModel {
             listener.passwordChanged();
         }
     }
+
+    public void notifySignOutError(String error) {
+        for (LoggedInViewModelListener listener : listeners) {
+            listener.signOutFailed(error);
+        }
+    }
 }
