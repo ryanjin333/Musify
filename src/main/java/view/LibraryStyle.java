@@ -162,6 +162,17 @@ public final class LibraryStyle {
         }
 
         @Override
+        protected void paintText(Graphics graphics, AbstractButton button, Rectangle textBounds, String text) {
+            if (button.isEnabled()) {
+                super.paintText(graphics, button, textBounds, text);
+            }
+            else {
+                graphics.setColor(MUTED);
+                graphics.drawString(text, textBounds.x, textBounds.y + graphics.getFontMetrics().getAscent());
+            }
+        }
+
+        @Override
         protected void paintFocus(Graphics graphics, AbstractButton button,
                                   Rectangle view, Rectangle text, Rectangle icon) {
             final Graphics2D outline = (Graphics2D) graphics.create();

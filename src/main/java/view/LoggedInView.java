@@ -40,10 +40,12 @@ public class LoggedInView extends JPanel implements LoggedInViewModelListener {
         signOut.addActionListener(event -> logoutController.execute());
         options.add(settings);
         options.add(signOut);
+        final PopupToggle accountOptions = new PopupToggle(account, options);
         account.addActionListener(event -> {
             final int menuHeight = options.getPreferredSize().height;
             options.setPopupSize(account.getWidth(), menuHeight);
-            options.show(account, 0, -menuHeight - POPUP_GAP);
+            accountOptions.toggle(new Rectangle(0, 0, account.getWidth(), account.getHeight()),
+                    0, -menuHeight - POPUP_GAP);
         });
     }
 

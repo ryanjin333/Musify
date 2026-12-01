@@ -146,7 +146,9 @@ public class PlaylistView extends JPanel {
         delete.addActionListener(event -> deleteSelected());
         options.add(rename);
         options.add(delete);
-        playlistMenu.addActionListener(event -> options.show(playlistMenu,
+        final PopupToggle playlistOptions = new PopupToggle(playlistMenu, options);
+        playlistMenu.addActionListener(event -> playlistOptions.toggle(
+                new Rectangle(0, 0, playlistMenu.getWidth(), playlistMenu.getHeight()),
                 playlistMenu.getWidth() - options.getPreferredSize().width,
                 playlistMenu.getHeight() + POPUP_GAP));
         pane.add(heading, BorderLayout.NORTH);
@@ -271,6 +273,7 @@ public class PlaylistView extends JPanel {
         options.add(play);
         options.add(delete);
 
+        final PopupToggle songOptions = new PopupToggle(trackList, options);
         trackList.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent event) {
@@ -279,7 +282,7 @@ public class PlaylistView extends JPanel {
                 if (SwingUtilities.isLeftMouseButton(event) && row != null && row.contains(event.getPoint())
                         && event.getX() >= row.x + row.width - SongRow.MENU_WIDTH - 12) {
                     trackList.setSelectedIndex(index);
-                    showSongMenu(options);
+                    showSongMenu(options, songOptions);
                 }
             }
         });
@@ -288,16 +291,18 @@ public class PlaylistView extends JPanel {
         trackList.getActionMap().put("songOptions", new AbstractAction() {
             @Override
             public void actionPerformed(java.awt.event.ActionEvent event) {
-                showSongMenu(options);
+                showSongMenu(options, songOptions);
             }
         });
     }
 
-    private void showSongMenu(JPopupMenu options) {
+    private void showSongMenu(JPopupMenu options, PopupToggle songOptions) {
         final int index = trackList.getSelectedIndex();
         final Rectangle row = trackList.getCellBounds(index, index);
         if (row != null) {
-            options.show(trackList, row.x + row.width - options.getPreferredSize().width - 12,
+            final Rectangle trigger = new Rectangle(row.x + row.width - SongRow.MENU_WIDTH - 12,
+                    row.y, SongRow.MENU_WIDTH + 12, row.height);
+            songOptions.toggle(trigger, row.x + row.width - options.getPreferredSize().width - 12,
                     row.y + row.height + POPUP_GAP);
         }
     }

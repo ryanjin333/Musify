@@ -15,17 +15,22 @@ import static view.LibraryStyle.*;
 final class SampleSongPicker extends JPanel {
     private final DefaultListModel<Song> results = new DefaultListModel<>();
     private final JList<Song> songs = new JList<>(results);
-    private final JTextField query = new JTextField();
+    private final JTextField query = new JTextField() {
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            fillRounded(graphics, getWidth(), getHeight(), CANVAS);
+            super.paintComponent(graphics);
+        }
+    };
 
     SampleSongPicker(List<Song> catalog, CoverArtwork artwork, Consumer<Song> addSong, Runnable close) {
         super(new BorderLayout(0, 12));
         setOpaque(false);
         setBorder(BorderFactory.createEmptyBorder(16, 14, 14, 14));
-        query.setPreferredSize(new Dimension(0, 38));
-        query.setFont(query.getFont().deriveFont(14f));
-        query.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(LINE, 1, true),
-                BorderFactory.createEmptyBorder(0, 10, 0, 10)));
+        query.setOpaque(false);
+        query.setPreferredSize(new Dimension(0, 30));
+        query.setFont(query.getFont().deriveFont(13f));
+        query.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
         query.getAccessibleContext().setAccessibleName("Search suggested songs");
 
         final JPanel header = new JPanel(new BorderLayout(0, 8));

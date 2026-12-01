@@ -48,19 +48,18 @@ final class SongRow extends JPanel implements ListCellRenderer<Song> {
         row.setBorder(BorderFactory.createEmptyBorder(7, INSET, 7, INSET));
         index.setPreferredSize(new Dimension(20, 20));
         index.setHorizontalAlignment(SwingConstants.CENTER);
-        album.setPreferredSize(new Dimension(118, 20));
         time.setPreferredSize(new Dimension(34, 20));
-        final JPanel details = new JPanel(new BorderLayout(8, 0));
-        details.setOpaque(false);
+        final JPanel titles = new JPanel(new GridLayout(1, 2, 12, 0));
+        titles.setOpaque(false);
+        titles.add(title);
+        titles.add(album);
         final JPanel tail = new JPanel(new BorderLayout());
         tail.setOpaque(false);
         tail.add(time, BorderLayout.CENTER);
         tail.add(menu, BorderLayout.EAST);
-        details.add(album, BorderLayout.CENTER);
-        details.add(tail, BorderLayout.EAST);
         row.add(index, BorderLayout.WEST);
-        row.add(title, BorderLayout.CENTER);
-        row.add(details, BorderLayout.EAST);
+        row.add(titles, BorderLayout.CENTER);
+        row.add(tail, BorderLayout.EAST);
     }
 
     private static JLabel menuLabel(String text) {

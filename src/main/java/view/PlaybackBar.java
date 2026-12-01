@@ -17,7 +17,6 @@ final class PlaybackBar extends JPanel {
     private final JLabel emptyTitle = label("No song playing", 13, Font.PLAIN, MUTED);
     private final JLabel title = label("", 13, Font.BOLD, TEXT);
     private final JLabel artist = label("", 12, Font.PLAIN, MUTED);
-    private final JLabel album = label("", 11, Font.PLAIN, MUTED);
     private final JButton previous = transportButton(TransportIcon.PREVIOUS);
     private final JButton toggle = transportButton(TransportIcon.PLAY);
     private final JButton next = transportButton(TransportIcon.NEXT);
@@ -33,7 +32,8 @@ final class PlaybackBar extends JPanel {
         super(new BorderLayout(18, 0));
         this.artwork = artwork;
         setOpaque(false);
-        final JPanel surface = panel(new BorderLayout(24, 0), SURFACE);
+        final JPanel surface = new JPanel(new BorderLayout(24, 0));
+        surface.setOpaque(false);
         surface.setBorder(BorderFactory.createEmptyBorder(10, 16, 10, 16));
         add(surface);
 
@@ -41,11 +41,10 @@ final class PlaybackBar extends JPanel {
         info.setOpaque(false);
         info.setPreferredSize(new Dimension(225, 52));
         info.add(cover, BorderLayout.WEST);
-        final JPanel metadata = new JPanel(new GridLayout(3, 1));
+        final JPanel metadata = new JPanel(new GridLayout(2, 1));
         metadata.setOpaque(false);
         metadata.add(title);
         metadata.add(artist);
-        metadata.add(album);
         songDetails.setOpaque(false);
         songDetails.add(metadata, "song");
         songDetails.add(emptyTitle, "empty");
@@ -122,7 +121,6 @@ final class PlaybackBar extends JPanel {
         final Song song = queue.get(current);
         title.setText(song.getTitle());
         artist.setText(song.getArtist());
-        album.setText(song.getAlbum());
         ((CardLayout) songDetails.getLayout()).show(songDetails, "song");
         refreshArtwork();
         progress.setMaximum(song.getDurationSeconds());
@@ -181,6 +179,10 @@ final class PlaybackBar extends JPanel {
         }
 
         @Override
+        public void paintFocus(Graphics graphics) {
+        }
+
+        @Override
         public void paintTrack(Graphics graphics) {
             final Graphics2D timeline = (Graphics2D) graphics.create();
             timeline.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -226,9 +228,7 @@ final class PlaybackBar extends JPanel {
             icon.translate(x, y);
             icon.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             if (this == PLAY || this == PAUSE) {
-                icon.setColor(component.isEnabled() ? TEXT : SELECTED);
-                icon.fillOval(0, 0, 34, 34);
-                icon.setColor(component.isEnabled() ? CANVAS : MUTED);
+                icon.setColor(component.isEnabled() ? TEXT : MUTED);
                 if (this == PAUSE) {
                     icon.fillRoundRect(12, 11, 4, 12, 2, 2);
                     icon.fillRoundRect(18, 11, 4, 12, 2, 2);
