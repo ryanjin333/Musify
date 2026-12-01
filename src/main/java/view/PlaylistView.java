@@ -15,6 +15,7 @@ import java.util.List;
 import static view.LibraryStyle.*;
 
 public class PlaylistView extends JPanel {
+    private static final int SIDEBAR_WIDTH = 256;
     private final PlaylistController controller;
     private final PlaylistViewModel viewModel;
     private final DefaultListModel<Entry> playlists = new DefaultListModel<>();
@@ -38,9 +39,10 @@ public class PlaylistView extends JPanel {
         super(new BorderLayout(0, 12));
         this.controller = controller;
         this.viewModel = viewModel;
-        this.picker = new SampleSongPicker(sampleSongs, this::addSelectedSong, () -> showPicker(false));
+        this.picker = new SampleSongPicker(sampleSongs, artwork, this::addSelectedSong, () -> showPicker(false));
+        picker.setPreferredSize(new Dimension(SIDEBAR_WIDTH, 0));
 
-        setPreferredSize(new Dimension(1080, 560));
+        setPreferredSize(new Dimension(1240, 700));
         setBackground(CANVAS);
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         library.setOpaque(false);
@@ -70,7 +72,7 @@ public class PlaylistView extends JPanel {
     private JPanel buildSidebar() {
         final JPanel sidebar = panel(new BorderLayout(0, 24), SIDEBAR);
         sidebar.setBorder(BorderFactory.createEmptyBorder(24, 18, 20, 18));
-        sidebar.setPreferredSize(new Dimension(236, 0));
+        sidebar.setPreferredSize(new Dimension(SIDEBAR_WIDTH, 0));
 
         final JPanel header = new JPanel(new BorderLayout(0, 16));
         header.setOpaque(false);
@@ -79,7 +81,7 @@ public class PlaylistView extends JPanel {
         create.setFont(create.getFont().deriveFont(Font.PLAIN, 12f));
         create.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
         create.addActionListener(event -> {
-            final String name = JOptionPane.showInputDialog(this, "Playlist name");
+            final String name = JOptionPane.showInputDialog(this, "Playlist name", "New playlist", JOptionPane.PLAIN_MESSAGE);
             if (name != null) {
                 controller.create(username, name);
             }
@@ -247,6 +249,7 @@ public class PlaylistView extends JPanel {
 
     private void refreshArtwork() {
         trackList.repaint();
+        picker.repaint();
         player.refreshArtwork();
     }
 
@@ -302,7 +305,8 @@ public class PlaylistView extends JPanel {
         if (selected == null) {
             return;
         }
-        final String name = JOptionPane.showInputDialog(this, "Playlist name", selected.getName());
+        final String name = (String) JOptionPane.showInputDialog(this, "Playlist name", "Rename playlist",
+                JOptionPane.PLAIN_MESSAGE, null, null, selected.getName());
         if (name != null) {
             controller.rename(username, selected.getId(), name);
         }

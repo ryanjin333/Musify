@@ -47,6 +47,14 @@ final class CoverArtwork {
                         : new java.awt.TexturePaint(image, new Rectangle(0, 0, size, size));
                 cover.setPaint(artworkPaint == null ? LibraryStyle.SELECTED : artworkPaint);
                 cover.fill(new RoundRectangle2D.Double(0, 0, size, size, 10, 10));
+                if (image == null) {
+                    cover.setColor(LibraryStyle.MUTED);
+                    final int center = size / 2;
+                    cover.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                    cover.drawLine(center + 2, center + 4, center + 2, center - 7);
+                    cover.drawLine(center + 2, center - 7, center + 7, center - 4);
+                    cover.fillOval(center - 5, center + 1, 8, 6);
+                }
                 cover.dispose();
             }
         };

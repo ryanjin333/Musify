@@ -155,7 +155,9 @@ public final class LibraryStyle {
             final AbstractButton button = (AbstractButton) component;
             final ButtonModel model = button.getModel();
             final boolean pressed = button.isEnabled() && model.isPressed() && model.isArmed();
-            fillRounded(graphics, button.getWidth(), button.getHeight(), pressed ? PRESSED : button.getBackground());
+            if (button.isContentAreaFilled()) {
+                fillRounded(graphics, button.getWidth(), button.getHeight(), pressed ? PRESSED : button.getBackground());
+            }
             super.paint(graphics, component);
         }
 

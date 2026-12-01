@@ -17,11 +17,15 @@ final class SampleSongPicker extends JPanel {
     private final JList<Song> songs = new JList<>(results);
     private final JTextField query = new JTextField();
 
-    SampleSongPicker(List<Song> catalog, Consumer<Song> addSong, Runnable close) {
+    SampleSongPicker(List<Song> catalog, CoverArtwork artwork, Consumer<Song> addSong, Runnable close) {
         super(new BorderLayout(0, 12));
         setOpaque(false);
         setBorder(BorderFactory.createEmptyBorder(16, 14, 14, 14));
-        setPreferredSize(new Dimension(220, 0));
+        query.setPreferredSize(new Dimension(0, 38));
+        query.setFont(query.getFont().deriveFont(14f));
+        query.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(LINE, 1, true),
+                BorderFactory.createEmptyBorder(0, 10, 0, 10)));
         query.getAccessibleContext().setAccessibleName("Search suggested songs");
 
         final JPanel header = new JPanel(new BorderLayout(0, 8));
@@ -40,7 +44,7 @@ final class SampleSongPicker extends JPanel {
         songs.setBackground(SURFACE);
         songs.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         songs.setFixedCellHeight(48);
-        songs.setCellRenderer(new SuggestionRow());
+        songs.setCellRenderer(new SuggestionRow(artwork));
         final JScrollPane scroll = new JScrollPane(songs);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
@@ -92,12 +96,20 @@ final class SampleSongPicker extends JPanel {
         private final JLabel title = label("", 13, Font.PLAIN, TEXT);
         private final JLabel artist = label("", 11, Font.PLAIN, MUTED);
 
-        SuggestionRow() {
-            super(new GridLayout(2, 1, 0, 2));
+        private final JLabel cover = new JLabel();
+        private final CoverArtwork artwork;
+
+        SuggestionRow(CoverArtwork artwork) {
+            super(new BorderLayout(9, 0));
+            this.artwork = artwork;
             setOpaque(false);
             setBorder(BorderFactory.createEmptyBorder(5, 8, 5, 8));
-            add(title);
-            add(artist);
+            add(cover, BorderLayout.WEST);
+            final JPanel metadata = new JPanel(new GridLayout(2, 1, 0, 2));
+            metadata.setOpaque(false);
+            metadata.add(title);
+            metadata.add(artist);
+            add(metadata, BorderLayout.CENTER);
         }
 
         @Override
@@ -110,6 +122,7 @@ final class SampleSongPicker extends JPanel {
         public Component getListCellRendererComponent(JList<? extends Song> list, Song song, int index,
                                                        boolean selected, boolean focused) {
             setBackground(selected ? SELECTED : list.getBackground());
+            cover.setIcon(artwork.icon(song.getArtwork(), 34));
             title.setText(song.getTitle());
             artist.setText(song.getArtist());
             return this;

@@ -12,6 +12,8 @@ import static view.LibraryStyle.*;
 
 final class PlaybackBar extends JPanel {
     private final JLabel cover = new JLabel();
+    private final JPanel songDetails = new JPanel(new CardLayout());
+    private final JLabel emptyTitle = label("No song playing", 13, Font.PLAIN, MUTED);
     private final JLabel title = label("", 13, Font.BOLD, TEXT);
     private final JLabel artist = label("", 12, Font.PLAIN, MUTED);
     private final JLabel album = label("", 11, Font.PLAIN, MUTED);
@@ -43,7 +45,10 @@ final class PlaybackBar extends JPanel {
         metadata.add(title);
         metadata.add(artist);
         metadata.add(album);
-        info.add(metadata, BorderLayout.CENTER);
+        songDetails.setOpaque(false);
+        songDetails.add(metadata, "song");
+        songDetails.add(emptyTitle, "empty");
+        info.add(songDetails, BorderLayout.CENTER);
         surface.add(info, BorderLayout.WEST);
 
         final JPanel player = new JPanel(new BorderLayout(0, 3));
@@ -53,9 +58,10 @@ final class PlaybackBar extends JPanel {
         configure(previous, "Previous song");
         configure(toggle, "Play demo");
         configure(next, "Next song");
-        transport.add(previous);
-        transport.add(toggle);
-        transport.add(next);
+        for (JButton control : new JButton[]{previous, toggle, next}) {
+            control.setContentAreaFilled(false);
+            transport.add(control);
+        }
         player.add(transport, BorderLayout.NORTH);
 
         final JPanel timeline = new JPanel(new BorderLayout(10, 0));
@@ -98,9 +104,7 @@ final class PlaybackBar extends JPanel {
         progress.setMaximum(1);
         progress.setValue(0);
         duration.setText("0:00");
-        title.setText("No song playing");
-        artist.setText("");
-        album.setText("");
+        ((CardLayout) songDetails.getLayout()).show(songDetails, "empty");
         refreshArtwork();
         updateControls();
     }
@@ -118,6 +122,7 @@ final class PlaybackBar extends JPanel {
         title.setText(song.getTitle());
         artist.setText(song.getArtist());
         album.setText(song.getAlbum());
+        ((CardLayout) songDetails.getLayout()).show(songDetails, "song");
         refreshArtwork();
         progress.setMaximum(song.getDurationSeconds());
         progress.setValue(0);
