@@ -11,12 +11,10 @@ import static view.LibraryStyle.*;
 
 /** Shared Swing layout and styling for the account forms. */
 final class AuthForm extends JPanel {
-    private static final Color ACCENT = new Color(0xA8E6CF);
-    private static final Color ERROR = new Color(0xFFABA8);
     private static final int CONTENT_WIDTH = 320;
 
     private final JPanel card = panel(new GridBagLayout(), SURFACE);
-    private final JLabel error = label(" ", 13, Font.PLAIN, ERROR);
+    private final JLabel error = label(" ", 13, Font.BOLD, TEXT);
 
     AuthForm(String title) {
         super(new GridBagLayout());
@@ -24,7 +22,7 @@ final class AuthForm extends JPanel {
         setBorder(BorderFactory.createEmptyBorder(20, 24, 20, 24));
         card.setBorder(BorderFactory.createEmptyBorder(26, 32, 24, 32));
         add(card);
-        addRow(label("Musify", 14, Font.BOLD, ACCENT), 8);
+        addRow(label("Musify", 14, Font.BOLD, MUTED), 8);
         addRow(label(title, 29, Font.BOLD, TEXT), 20);
 
         error.getAccessibleContext().setAccessibleName("Form error");
@@ -42,7 +40,7 @@ final class AuthForm extends JPanel {
         field.addFocusListener(new FocusAdapter() {
             @Override
             public void focusGained(FocusEvent event) {
-                field.setBorder(fieldBorder(ACCENT));
+                field.setBorder(fieldBorder(MUTED));
             }
 
             @Override
@@ -54,7 +52,7 @@ final class AuthForm extends JPanel {
     }
 
     void addActions(String primaryLabel, Runnable submit, String secondaryLabel, Runnable navigate) {
-        final JButton primary = button(primaryLabel, ACCENT, CANVAS);
+        final JButton primary = button(primaryLabel, SELECTED, TEXT);
         primary.setPreferredSize(new Dimension(CONTENT_WIDTH, 38));
         primary.addActionListener(event -> submit.run());
 
