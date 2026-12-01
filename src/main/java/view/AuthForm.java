@@ -22,7 +22,6 @@ final class AuthForm extends JPanel {
         setBorder(BorderFactory.createEmptyBorder(20, 24, 20, 24));
         card.setBorder(BorderFactory.createEmptyBorder(26, 32, 24, 32));
         add(card);
-        addRow(label("Musify", 14, Font.BOLD, MUTED), 8);
         addRow(label(title, 29, Font.BOLD, TEXT), 20);
 
         error.getAccessibleContext().setAccessibleName("Form error");
