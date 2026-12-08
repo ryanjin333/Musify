@@ -156,6 +156,35 @@ class MusicBrainzSearchDataAccessObjectTest {
     assertSearchExpression("Pink + White", SearchMode.TITLE, "recording:\"Pink + White\"");
   }
 
+  @Test
+  void linkedSearchKeepsOnlyRecordingsWithYouTubeVideoLinks() throws SearchException {
+    final OkHttpClient http = new OkHttpClient.Builder().addInterceptor(chain -> {
+      final okhttp3.HttpUrl url = chain.request().url();
+      final JSONObject body;
+      if (url.encodedPath().endsWith("/recording")) {
+        body = new JSONObject().put("recordings", new JSONArray()
+            .put(recording(FIRST_ID, "MusicBrainz only"))
+            .put(recording(SECOND_ID, "MusicBrainz and YouTube")));
+      } else {
+        assertEquals("url-rels", url.queryParameter("inc"));
+        final String stream = url.encodedPath().endsWith(SECOND_ID)
+            ? "https://www.youtube.com/watch?v=M7lc1UVf-VE" : "https://example.org/song";
+        body = new JSONObject().put("relations", new JSONArray()
+            .put(new JSONObject().put("type", "free streaming")
+                .put("url", new JSONObject().put("resource", stream))));
+      }
+      return new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+          .code(200).message("OK")
+          .body(ResponseBody.create(body.toString(), MediaType.get("application/json"))).build();
+    }).build();
+    final MusicBrainzClient client = new MusicBrainzClient(http);
+    final MusicBrainzSearchDataAccessObject dao =
+        new MusicBrainzSearchDataAccessObject(client, Collections::emptyMap);
+    final List<Song> matches = dao.searchYouTubeSongs("MusicBrainz", SearchMode.ALL);
+    assertEquals(1, matches.size());
+    assertEquals("musicbrainz:" + SECOND_ID, matches.get(0).getId());
+  }
+
   private void assertSearchExpression(String query, SearchMode mode, String expected)
       throws SearchException {
     final OkHttpClient httpClient = new OkHttpClient.Builder()

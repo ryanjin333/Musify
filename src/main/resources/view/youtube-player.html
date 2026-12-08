@@ -24,7 +24,11 @@
       },
       events: {
         onReady: () => { ready = true; },
-        onError: event => { error = 'YouTube could not play this video (' + event.data + ').'; },
+        onError: event => {
+          error = [101, 150].includes(event.data)
+            ? 'Embedding is disabled for this video.'
+            : 'YouTube playback failed (' + event.data + ').';
+        },
         onAutoplayBlocked: () => { error = 'Playback was blocked. Try pressing play on the video.'; }
       }
     });
@@ -34,6 +38,7 @@
       ready, error,
       position: ready ? player.getCurrentTime() : 0,
       duration: ready ? player.getDuration() : 0,
+      buffering: ready && player.getPlayerState() === 3,
       playing: ready && [1, 3].includes(player.getPlayerState())
     });
   }

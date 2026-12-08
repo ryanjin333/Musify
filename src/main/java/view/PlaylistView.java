@@ -57,10 +57,19 @@ public class PlaylistView extends JPanel {
             PlaylistViewModel viewModel, SuggestedSongsInteractor suggestedSongs,
             SearchController searchController, SearchViewModel searchViewModel,
             AlbumController albumController, AlbumViewModel albumViewModel) {
+    this(controller, shuffleController, viewModel, suggestedSongs, searchController, searchViewModel,
+        albumController, albumViewModel, id -> Collections.emptyList());
+  }
+
+  public PlaylistView(PlaylistController controller, ShuffleController shuffleController,
+            PlaylistViewModel viewModel, SuggestedSongsInteractor suggestedSongs,
+            SearchController searchController, SearchViewModel searchViewModel,
+            AlbumController albumController, AlbumViewModel albumViewModel,
+            RecordingLinks recordingLinks) {
     super(new BorderLayout(0, 6));
     this.controller = controller;
     this.player = new PlaybackBar(artwork, shuffleController, this::setPlayingShuffle);
-    youtube = new YouTubePanel(player);
+    youtube = new YouTubePanel(player, recordingLinks);
     this.viewModel = viewModel;
     searchPanel = new MusicSearchPanel(searchController, searchViewModel, artwork,
         this::addSelectedSong);
@@ -80,6 +89,11 @@ public class PlaylistView extends JPanel {
     library.add(buildTrackPane(), BorderLayout.CENTER);
     library.add(rightPanel, BorderLayout.EAST);
     rightPanel.setVisible(false);
+    player.addPropertyChangeListener("currentSong", event -> {
+      if (rightPanel.isVisible() && youtube.isVisible()) {
+        youtube.findVideo();
+      }
+    });
     add(library, BorderLayout.CENTER);
     add(player, BorderLayout.SOUTH);
     playlistList.addListSelectionListener(event -> {
@@ -223,9 +237,13 @@ public class PlaylistView extends JPanel {
     final JButton showVideo = button("YouTube", SELECTED, TEXT);
     showVideo.setBorder(BorderFactory.createEmptyBorder(5, 9, 5, 9));
     showVideo.addActionListener(event -> {
+      if (rightPanel.isVisible() && youtube.isVisible()) {
+        return;
+      }
       showPicker(false);
       rightCards.show(rightPanel, "video");
       rightPanel.setVisible(true);
+      youtube.findVideo();
       library.revalidate();
       library.repaint();
     });
@@ -342,8 +360,9 @@ public class PlaylistView extends JPanel {
 
   private void resetPlayback() {
     showPicker(false);
-    player.clear();
     rightPanel.setVisible(false);
+    youtube.cancelLookup();
+    player.clear();
     shuffledPlaylists.clear();
     playingPlaylistId = null;
   }
@@ -402,6 +421,7 @@ public class PlaylistView extends JPanel {
       suggestions.clear();
     }
     if (visible) {
+      youtube.cancelLookup();
       player.detachVideo();
       rightCards.show(rightPanel, "add");
       rightPanel.setVisible(true);

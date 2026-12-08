@@ -158,7 +158,7 @@ final class MusicSearchPanel extends JPanel {
             + " · MusicBrainz");
         break;
       case EMPTY:
-        message.setText("No songs found. Try another search.");
+        message.setText("No linked songs found. Try another search.");
         break;
       case ERROR:
         message.setText(viewModel.getError() + " Press Enter to retry.");

@@ -11,7 +11,9 @@ import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
@@ -22,6 +24,7 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -126,6 +129,33 @@ public final class MusicBrainzClient {
     return getJson(url);
   }
 
+  /** Loads the active free-streaming links for a recording. */
+  public synchronized List<String> lookupRecordingLinks(String recordingId) throws IOException {
+    if (!MusicBrainzMetadata.isMusicBrainzId(recordingId)) {
+      throw new IOException("Invalid MusicBrainz recording identifier.");
+    }
+    final HttpUrl url = HttpUrl.get(SEARCH_URL).newBuilder()
+        .addPathSegment(recordingId)
+        .addQueryParameter("inc", "url-rels")
+        .addQueryParameter("fmt", "json")
+        .build();
+    final JSONArray relations = cachedJson(url, "relations").optJSONArray("relations");
+    final List<String> links = new ArrayList<>();
+    if (relations != null) {
+      for (int index = 0; index < relations.length(); index++) {
+        final JSONObject relation = relations.optJSONObject(index);
+        if (relation != null && "free streaming".equals(relation.optString("type"))
+            && !relation.optBoolean("ended")) {
+          final JSONObject target = relation.optJSONObject("url");
+          if (target != null) {
+            links.add(target.optString("resource"));
+          }
+        }
+      }
+    }
+    return links;
+  }
+
   private synchronized JSONObject search(String endpoint, String query, String resultField)
       throws IOException {
     final HttpUrl url = HttpUrl.get(endpoint).newBuilder()
@@ -133,6 +163,10 @@ public final class MusicBrainzClient {
         .addQueryParameter("fmt", "json")
         .addQueryParameter("limit", String.valueOf(RESULT_LIMIT))
         .build();
+    return cachedJson(url, resultField);
+  }
+
+  private JSONObject cachedJson(HttpUrl url, String resultField) throws IOException {
     final CachedSearch cached = searchCache.get(url);
     if (cached != null && nanoTime.getAsLong() - cached.savedAt < SEARCH_CACHE_TTL) {
       return new JSONObject(cached.json);

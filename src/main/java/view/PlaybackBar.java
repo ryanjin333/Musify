@@ -162,6 +162,7 @@ final class PlaybackBar extends JPanel {
     navigation.clear();
     shuffleEnabled = false;
     current = -1;
+    firePropertyChange("currentSong", null, null);
     progress.setMaximum(1);
     progress.setValue(0);
     duration.setText("0:00");
@@ -170,8 +171,8 @@ final class PlaybackBar extends JPanel {
     updateControls();
   }
 
-  boolean hasSong() {
-    return current >= 0;
+  Song currentSong() {
+    return current < 0 ? null : queue.get(current);
   }
 
   void attachVideo(Video source) {
@@ -242,6 +243,7 @@ final class PlaybackBar extends JPanel {
       clock.start();
     }
     updateControls();
+    firePropertyChange("currentSong", null, song);
   }
 
   private void advance() {

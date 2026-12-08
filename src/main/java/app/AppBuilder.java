@@ -127,8 +127,10 @@ public class AppBuilder {
     final SearchViewModel searchViewModel = new SearchViewModel();
     final SearchPresenter searchPresenter = new SearchPresenter(
         searchViewModel, SwingUtilities::invokeLater);
+    final MusicBrainzSearchDataAccessObject musicSearch =
+        new MusicBrainzSearchDataAccessObject(musicClient, songCatalog);
     final SearchInteractor searchInteractor = new SearchInteractor(
-        new MusicBrainzSearchDataAccessObject(musicClient, songCatalog), searchPresenter);
+        musicSearch::searchYouTubeSongs, searchPresenter);
     final SearchController searchController = new SearchController(searchInteractor);
 
     final AlbumViewModel albumViewModel = new AlbumViewModel();
@@ -143,7 +145,7 @@ public class AppBuilder {
 
     loggedInView.setPlaylistView(new PlaylistView(playlistController, shuffleController,
         playlistViewModel, new SuggestedSongsInteractor(songCatalog), searchController, searchViewModel,
-        albumController, albumViewModel));
+        albumController, albumViewModel, musicClient::lookupRecordingLinks));
     return this;
   }
 

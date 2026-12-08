@@ -16,6 +16,7 @@ import org.json.JSONObject;
 import use_case.search.SearchDataAccessInterface;
 import use_case.search.SearchException;
 import use_case.search.SearchMode;
+import util.YouTubeLink;
 
 /** Adapts MusicBrainz recording search results to Musify songs. */
 public final class MusicBrainzSearchDataAccessObject implements SearchDataAccessInterface {
@@ -56,6 +57,51 @@ public final class MusicBrainzSearchDataAccessObject implements SearchDataAccess
       return songs;
     } catch (IOException | JSONException exception) {
       throw new SearchException(exception);
+    }
+  }
+
+  /** Searches MusicBrainz and retains recordings with a linked YouTube video. */
+  public List<Song> searchYouTubeSongs(String query, SearchMode mode) throws SearchException {
+    final String expression = searchExpression(query, mode);
+    try {
+      final List<Song> matches = new ArrayList<>();
+      final Set<String> checked = new HashSet<>();
+      collectLinkedSongs("(" + expression + ") AND video:true", checked, matches);
+      if (matches.isEmpty()) {
+        collectLinkedSongs(expression, checked, matches);
+      }
+      return matches;
+    } catch (IOException | JSONException exception) {
+      throw new SearchException(exception);
+    }
+  }
+
+  private void collectLinkedSongs(String expression, Set<String> checked, List<Song> matches)
+      throws IOException, SearchException {
+    final List<Song> candidates = readSongs(client.searchRecordings(expression)
+        .getJSONArray("recordings"));
+    int lookups = 0;
+    IOException lookupFailure = null;
+    for (Song song : candidates) {
+      if (!checked.add(song.getId())) {
+        continue;
+      }
+      final String id = song.getId().substring(SONG_ID_PREFIX.length());
+      try {
+        if (client.lookupRecordingLinks(id).stream()
+            .anyMatch(link -> YouTubeLink.videoId(link) != null)) {
+          matches.add(song);
+        }
+      } catch (IOException exception) {
+        lookupFailure = exception;
+        break;
+      }
+      if (++lookups == 4) {
+        break;
+      }
+    }
+    if (matches.isEmpty() && lookupFailure != null) {
+      throw lookupFailure;
     }
   }
 
