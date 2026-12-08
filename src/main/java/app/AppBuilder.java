@@ -3,6 +3,8 @@ package app;
 import data_access.FileUserDataAccessObject;
 import data_access.FilePlaylistDataAccessObject;
 import data_access.SampleSongs;
+import data_access.MusicBrainzClient;
+import data_access.MusicBrainzSearchDataAccessObject;
 import entity.UserFactory;
 import interface_adapter.ViewManagerModel;
 import interface_adapter.logged_in.ChangePasswordController;
@@ -16,6 +18,9 @@ import interface_adapter.logout.LogoutPresenter;
 import interface_adapter.playlist.PlaylistController;
 import interface_adapter.playlist.PlaylistPresenter;
 import interface_adapter.playlist.PlaylistViewModel;
+import interface_adapter.search.SearchController;
+import interface_adapter.search.SearchPresenter;
+import interface_adapter.search.SearchViewModel;
 import interface_adapter.shuffle.ShuffleController;
 import interface_adapter.shuffle.ShufflePresenter;
 import interface_adapter.signup.SignupController;
@@ -31,6 +36,7 @@ import use_case.logout.LogoutInputBoundary;
 import use_case.logout.LogoutInteractor;
 import use_case.logout.LogoutOutputBoundary;
 import use_case.playlist.PlaylistInteractor;
+import use_case.search.SearchInteractor;
 import use_case.shuffle.ShuffleInteractor;
 import use_case.signup.SignupInputBoundary;
 import use_case.signup.SignupInteractor;
@@ -113,8 +119,16 @@ public class AppBuilder {
                 playlistDataAccessObject, shufflePresenter);
         final ShuffleController shuffleController = new ShuffleController(shuffleInteractor);
 
-        loggedInView.setPlaylistView(new PlaylistView(
-                playlistController, shuffleController, playlistViewModel, SampleSongs.all()));
+        final MusicBrainzClient musicClient = new MusicBrainzClient();
+        final SearchViewModel searchViewModel = new SearchViewModel();
+        final SearchPresenter searchPresenter = new SearchPresenter(
+                searchViewModel, SwingUtilities::invokeLater);
+        final SearchInteractor searchInteractor = new SearchInteractor(
+                new MusicBrainzSearchDataAccessObject(musicClient), searchPresenter);
+        final SearchController searchController = new SearchController(searchInteractor);
+
+        loggedInView.setPlaylistView(new PlaylistView(playlistController, shuffleController,
+                playlistViewModel, SampleSongs.all(), searchController, searchViewModel));
         return this;
     }
 

@@ -21,7 +21,8 @@ class SearchPresenterTest {
   @Test
   void presentsSuccessfulSearch() {
     final SearchInteractor interactor = new SearchInteractor(
-        query -> Collections.singletonList(song), new SearchPresenter(model, Runnable::run));
+        (query, mode) -> Collections.singletonList(song),
+        new SearchPresenter(model, Runnable::run));
     model.beginSearch("Song");
     interactor.execute(new SearchInputData("Song"));
 
@@ -34,7 +35,7 @@ class SearchPresenterTest {
   @Test
   void presentsEmptySearchSeparatelyFromError() {
     final SearchInteractor interactor = new SearchInteractor(
-        query -> Collections.emptyList(), new SearchPresenter(model, Runnable::run));
+        (query, mode) -> Collections.emptyList(), new SearchPresenter(model, Runnable::run));
     model.beginSearch("No matches");
     interactor.execute(new SearchInputData("No matches"));
 
@@ -48,7 +49,7 @@ class SearchPresenterTest {
     model.beginSearch("Song");
     model.showResults("Song", Collections.singletonList(song));
     model.beginSearch("Another song");
-    final SearchInteractor interactor = new SearchInteractor(query -> {
+    final SearchInteractor interactor = new SearchInteractor((query, mode) -> {
       throw new SearchException(new IllegalStateException("Unavailable"));
     }, new SearchPresenter(model, Runnable::run));
     interactor.execute(new SearchInputData("Another song"));
@@ -63,7 +64,7 @@ class SearchPresenterTest {
   void deliversResultsThroughDispatcher() {
     final List<Runnable> pending = new ArrayList<>();
     final SearchInteractor interactor = new SearchInteractor(
-        query -> Collections.singletonList(song), new SearchPresenter(model, pending::add));
+        (query, mode) -> Collections.singletonList(song), new SearchPresenter(model, pending::add));
     model.beginSearch("Song");
     interactor.execute(new SearchInputData("Song"));
 
@@ -78,7 +79,7 @@ class SearchPresenterTest {
   void ignoresPendingResultsAfterReset() {
     final List<Runnable> pending = new ArrayList<>();
     final SearchInteractor interactor = new SearchInteractor(
-        query -> Collections.singletonList(song), new SearchPresenter(model, pending::add));
+        (query, mode) -> Collections.singletonList(song), new SearchPresenter(model, pending::add));
     model.beginSearch("Song");
     interactor.execute(new SearchInputData("Song"));
     model.reset();

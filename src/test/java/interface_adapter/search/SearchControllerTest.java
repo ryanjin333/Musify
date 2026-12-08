@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import use_case.search.SearchInteractor;
+import use_case.search.SearchMode;
 
 /** Tests controller requests through the real search input boundary. */
 class SearchControllerTest {
@@ -16,7 +17,7 @@ class SearchControllerTest {
   void forwardsSearchToInteractor() {
     final List<String> queries = new ArrayList<>();
     final SearchViewModel model = new SearchViewModel();
-    final SearchInteractor interactor = new SearchInteractor(query -> {
+    final SearchInteractor interactor = new SearchInteractor((query, mode) -> {
       queries.add(query);
       return Collections.emptyList();
     }, new SearchPresenter(model, Runnable::run));
@@ -31,10 +32,23 @@ class SearchControllerTest {
   }
 
   @Test
+  void forwardsExplicitArtistMode() {
+    final SearchViewModel model = new SearchViewModel();
+    final SearchInteractor interactor = new SearchInteractor((query, mode) -> {
+      assertEquals("Frank Ocean", query);
+      assertEquals(SearchMode.ARTIST, mode);
+      return Collections.emptyList();
+    }, new SearchPresenter(model, Runnable::run));
+    model.beginSearch("Frank Ocean");
+    new SearchController(interactor).search("Frank Ocean", SearchMode.ARTIST);
+    assertEquals(SearchViewModel.Status.EMPTY, model.getStatus());
+  }
+
+  @Test
   void forwardsBlankQueryForValidation() {
     final SearchViewModel model = new SearchViewModel();
     final SearchInteractor interactor = new SearchInteractor(
-        query -> fail("Invalid queries must not reach the data source"),
+        (query, mode) -> fail("Invalid queries must not reach the data source"),
         new SearchPresenter(model, Runnable::run));
     model.beginSearch("   ");
     new SearchController(interactor).search("   ");

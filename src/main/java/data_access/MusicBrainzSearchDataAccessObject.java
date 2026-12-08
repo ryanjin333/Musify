@@ -12,6 +12,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import use_case.search.SearchDataAccessInterface;
 import use_case.search.SearchException;
+import use_case.search.SearchMode;
 
 /** Adapts MusicBrainz recording search results to Musify songs. */
 public final class MusicBrainzSearchDataAccessObject implements SearchDataAccessInterface {
@@ -27,14 +28,25 @@ public final class MusicBrainzSearchDataAccessObject implements SearchDataAccess
   }
 
   @Override
-  public List<Song> searchSongs(String query) throws SearchException {
+  public List<Song> searchSongs(String query, SearchMode mode) throws SearchException {
     final String phrase = "\"" + query.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
-    final String expression = "recording:" + phrase + " OR artist:" + phrase;
+    final String expression = searchExpression(phrase, mode);
     try {
       final JSONObject response = client.searchRecordings(expression);
       return readSongs(response.getJSONArray("recordings"));
     } catch (IOException | JSONException exception) {
       throw new SearchException(exception);
+    }
+  }
+
+  private String searchExpression(String phrase, SearchMode mode) {
+    switch (mode) {
+      case TITLE:
+        return "recording:" + phrase;
+      case ARTIST:
+        return "artist:" + phrase;
+      default:
+        return "recording:" + phrase + " OR artist:" + phrase;
     }
   }
 

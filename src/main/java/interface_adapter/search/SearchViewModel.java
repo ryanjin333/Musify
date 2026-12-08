@@ -59,7 +59,12 @@ public final class SearchViewModel {
     }
   }
 
-  void showError(String message) {
+  /**
+   * Reports a failed search, including unexpected background execution failures.
+   *
+   * @param message the error to display
+   */
+  public void showError(String message) {
     if (status == Status.LOADING) {
       songs = Collections.emptyList();
       error = message;

@@ -31,7 +31,7 @@ public final class SearchInteractor implements SearchInputBoundary {
     final String query = rawQuery.trim();
     final List<Song> songs;
     try {
-      songs = dataAccessObject.searchSongs(query);
+      songs = dataAccessObject.searchSongs(query, inputData.getMode());
     } catch (SearchException exception) {
       presenter.prepareFailView("Could not search for music. Please try again.");
       return;

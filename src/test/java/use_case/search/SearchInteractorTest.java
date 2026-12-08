@@ -102,7 +102,7 @@ class SearchInteractorTest {
     private boolean failure;
 
     @Override
-    public List<Song> searchSongs(String query) throws SearchException {
+    public List<Song> searchSongs(String query, SearchMode mode) throws SearchException {
       this.query = query;
       calls++;
       if (failure) {

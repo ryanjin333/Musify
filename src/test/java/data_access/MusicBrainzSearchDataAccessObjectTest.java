@@ -18,6 +18,7 @@ import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 import use_case.search.SearchDataAccessInterface;
 import use_case.search.SearchException;
+import use_case.search.SearchMode;
 
 /** Tests recording conversion and query construction with controlled HTTP responses. */
 class MusicBrainzSearchDataAccessObjectTest {
@@ -111,10 +112,24 @@ class MusicBrainzSearchDataAccessObjectTest {
   void quotesSearchTextForBothFields() throws SearchException {
     final String query = "A \"B\" \\ C + D";
     final String phrase = "\"A \\\"B\\\" \\\\ C + D\"";
+    assertSearchExpression(query, SearchMode.ALL, "recording:" + phrase + " OR artist:" + phrase);
+  }
+
+  @Test
+  void restrictsSearchToArtistField() throws SearchException {
+    assertSearchExpression("Frank Ocean", SearchMode.ARTIST, "artist:\"Frank Ocean\"");
+  }
+
+  @Test
+  void restrictsSearchToRecordingField() throws SearchException {
+    assertSearchExpression("Pink + White", SearchMode.TITLE, "recording:\"Pink + White\"");
+  }
+
+  private void assertSearchExpression(String query, SearchMode mode, String expected)
+      throws SearchException {
     final OkHttpClient httpClient = new OkHttpClient.Builder()
         .addInterceptor(chain -> {
-          assertEquals("recording:" + phrase + " OR artist:" + phrase,
-              chain.request().url().queryParameter("query"));
+          assertEquals(expected, chain.request().url().queryParameter("query"));
           return new Response.Builder()
               .request(chain.request())
               .protocol(Protocol.HTTP_1_1)
@@ -125,7 +140,7 @@ class MusicBrainzSearchDataAccessObjectTest {
         }).build();
     final SearchDataAccessInterface dao =
         new MusicBrainzSearchDataAccessObject(new MusicBrainzClient(httpClient));
-    assertTrue(dao.searchSongs(query).isEmpty());
+    assertTrue(dao.searchSongs(query, mode).isEmpty());
   }
 
   private JSONObject recording(String id, String title) {
