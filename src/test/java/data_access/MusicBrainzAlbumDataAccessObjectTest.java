@@ -208,6 +208,35 @@ class MusicBrainzAlbumDataAccessObjectTest {
   }
 
   @Test
+  void fallsBackToSimplerAlbumQueryAfterServiceShedsFilteredSearch() throws Exception {
+    final JSONObject album = release(RELEASE, "Blonde")
+        .put("primary-type", "Album")
+        .put("artist-credit", credits("Frank Ocean"))
+        .put("releases", new JSONArray().put(release(EDITION, "Blonde")));
+    final JSONObject single = release(FIRST, "Blonde")
+        .put("primary-type", "Single")
+        .put("releases", new JSONArray().put(release(SECOND, "Blonde")));
+    final JSONObject body = new JSONObject().put("release-groups",
+        new JSONArray().put(album).put(single));
+    final OkHttpClient http = new OkHttpClient.Builder().addInterceptor(chain -> {
+      final String query = chain.request().url().queryParameter("query");
+      final boolean shed = query.contains("primarytype");
+      return new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+          .code(shed ? 503 : 200).message("Test response").header("Retry-After", "1")
+          .header("X-RateLimit-Who", "search-shed")
+          .body(ResponseBody.create(body.toString(), MediaType.get("application/json"))).build();
+    }).build();
+    final long[] clock = {0};
+    final MusicBrainzClient client = new MusicBrainzClient(http, () -> clock[0],
+        nanos -> clock[0] += nanos);
+    final MusicBrainzAlbumDataAccessObject dao =
+        new MusicBrainzAlbumDataAccessObject(client, Collections::emptyMap);
+    final List<Album> albums = dao.searchAlbums("Blonde");
+    assertEquals(1, albums.size());
+    assertEquals(EDITION, albums.get(0).getId());
+  }
+
+  @Test
   void sharesRequestPacingAcrossSongSearchAndAlbumLookup() throws Exception {
     final long[] times = new long[2];
     final int[] calls = {0};

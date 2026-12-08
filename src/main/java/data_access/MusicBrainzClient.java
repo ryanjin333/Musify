@@ -200,7 +200,8 @@ public final class MusicBrainzClient {
         final boolean retry = attempt == 1 && delay > 0 && delay <= MAX_WAIT
             && !Thread.currentThread().isInterrupted();
         if (attempt > 1 && exception instanceof HttpFailure
-            && ((HttpFailure) exception).status == 503) {
+            && ((HttpFailure) exception).status == 503
+            && !((HttpFailure) exception).searchShed) {
           minimumInterval = Math.max(minimumInterval, SERVICE_COOLDOWN);
         }
         LOGGER.log(Level.WARNING, "MusicBrainz {0}: attempt {1}, {2} ms, {3}; {4}",
@@ -217,7 +218,8 @@ public final class MusicBrainzClient {
   private JSONObject requestOnce(Request request) throws IOException {
     try (Response response = client.newCall(request).execute()) {
       if (!response.isSuccessful()) {
-        throw new HttpFailure(response.code(), response.header("Retry-After"));
+        throw new HttpFailure(response.code(), response.header("Retry-After"),
+            "search-shed".equals(response.header("X-RateLimit-Who")));
       }
       final ResponseBody body = response.body();
       if (body == null) {
@@ -313,11 +315,13 @@ public final class MusicBrainzClient {
   private static final class HttpFailure extends IOException {
     private final int status;
     private final String retryAfter;
+    private final boolean searchShed;
 
-    HttpFailure(int status, String retryAfter) {
+    HttpFailure(int status, String retryAfter, boolean searchShed) {
       super("MusicBrainz returned HTTP " + status);
       this.status = status;
       this.retryAfter = retryAfter;
+      this.searchShed = searchShed;
     }
   }
 }

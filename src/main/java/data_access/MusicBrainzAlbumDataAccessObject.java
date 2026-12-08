@@ -46,8 +46,7 @@ public final class MusicBrainzAlbumDataAccessObject implements AlbumSearchDataAc
     try {
       if (artist == null || artist.trim().isEmpty()) {
         final String expression = "releasegroup:" + quote(albumTitle) + " AND primarytype:album";
-        final JSONObject response = client.searchReleaseGroups(expression);
-        return readAlbumGroups(response.getJSONArray("release-groups"), albumTitle);
+        return readAlbumGroups(searchAlbumGroups(expression, albumTitle), albumTitle);
       }
       final String expression = "release:" + quote(albumTitle) + " AND primarytype:album"
           + " AND artist:" + quote(artist.trim());
@@ -55,6 +54,26 @@ public final class MusicBrainzAlbumDataAccessObject implements AlbumSearchDataAc
       return readAlbums(response.getJSONArray("releases"));
     } catch (IOException | JSONException exception) {
       throw new AlbumDiscoveryException(exception);
+    }
+  }
+
+  private JSONArray searchAlbumGroups(String expression, String albumTitle) throws IOException {
+    try {
+      return client.searchReleaseGroups(expression).getJSONArray("release-groups");
+    } catch (IOException exception) {
+      if (Thread.currentThread().isInterrupted()) {
+        throw exception;
+      }
+      final JSONArray groups = client.searchReleaseGroups("releasegroup:" + quote(albumTitle))
+          .getJSONArray("release-groups");
+      final JSONArray albums = new JSONArray();
+      for (int index = 0; index < groups.length(); index++) {
+        final JSONObject group = groups.optJSONObject(index);
+        if (group != null && "Album".equalsIgnoreCase(group.optString("primary-type"))) {
+          albums.put(group);
+        }
+      }
+      return albums;
     }
   }
 

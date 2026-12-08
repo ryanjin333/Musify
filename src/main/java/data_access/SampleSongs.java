@@ -2,11 +2,14 @@ package data_access;
 
 import entity.Playlist;
 import entity.Song;
+import use_case.search.SearchMode;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
+import java.util.stream.Collectors;
 
 public final class SampleSongs {
   private static final Album CASE_STUDY = new Album("Daniel Caesar", "CASE STUDY 01",
@@ -76,18 +79,42 @@ public final class SampleSongs {
       TAKE_TIME.song("favorite-mistake", "Favorite Mistake", 173)));
 
   private static final Map<String, String> YOUTUBE_VIDEOS = Map.of(
-      "sample:cyanide", "Jnm3ukzmJe4",
+      "sample:cyanide", "CYlP8KAW5Dc",
       "sample:pink-white", "9cHbvRUALrc",
-      "sample:her-way", "Ih2MS-j-xNg",
-      "sample:nights", "Fx3b85eDQvw",
-      "sample:entropy", "CLx631jSEug",
+      "sample:her-way", "UPMs7LgN1Pg",
+      "sample:entropy", "bAd8QIErR04",
       "sample:vampire", "VjyL1Re1_iI",
-      "sample:favorite-mistake", "ujM1xqfdXpU",
-      "sample:understand", "xI_FMutRZX8",
+      "sample:favorite-mistake", "I-r9zo5I38s",
+      "sample:understand", "XxEKH34XhN0",
       "sample:earfquake", "ye3Rhb9ddWk");
 
-  static String youtubeVideo(String songId) {
-    return YOUTUBE_VIDEOS.get(songId);
+  static String youtubeVideo(Song song) {
+    if (song.getId().startsWith("sample:")) {
+      return YOUTUBE_VIDEOS.get(song.getId());
+    }
+    return SONGS.stream()
+        .filter(sample -> sample.getTitle().equalsIgnoreCase(song.getTitle())
+            && sample.getArtist().equalsIgnoreCase(song.getArtist()))
+        .map(Song::getId)
+        .filter(YOUTUBE_VIDEOS::containsKey)
+        .map(YOUTUBE_VIDEOS::get)
+        .findFirst().orElse(null);
+  }
+
+  static List<Song> searchPlayableSongs(String query, SearchMode mode) {
+    final String[] terms = query.trim().toLowerCase(Locale.ROOT).split("\\s+");
+    return SONGS.stream()
+        .filter(song -> YOUTUBE_VIDEOS.containsKey(song.getId()))
+        .filter(song -> matches(song, terms, mode))
+        .collect(Collectors.toList());
+  }
+
+  private static boolean matches(Song song, String[] terms, SearchMode mode) {
+    final String title = song.getTitle().toLowerCase(Locale.ROOT);
+    final String artist = song.getArtist().toLowerCase(Locale.ROOT);
+    return Arrays.stream(terms).allMatch(term ->
+        (mode != SearchMode.ARTIST && title.contains(term))
+            || (mode != SearchMode.TITLE && artist.contains(term)));
   }
 
   private SampleSongs() {

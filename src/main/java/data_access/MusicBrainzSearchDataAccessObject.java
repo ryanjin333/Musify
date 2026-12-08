@@ -63,18 +63,28 @@ public final class MusicBrainzSearchDataAccessObject implements SearchDataAccess
 
   /** Searches MusicBrainz and retains recordings with a linked YouTube video. */
   public List<Song> searchYouTubeSongs(String query, SearchMode mode) throws SearchException {
+    final List<Song> localMatches = SampleSongs.searchPlayableSongs(query, mode);
     final String expression = searchExpression(query, mode);
+    final List<Song> matches = new ArrayList<>();
+    final Set<String> checked = new HashSet<>();
     try {
-      final List<Song> matches = new ArrayList<>();
-      final Set<String> checked = new HashSet<>();
-      collectLinkedSongs("(" + expression + ") AND video:true", checked, matches);
+      try {
+        collectLinkedSongs("(" + expression + ") AND video:true", checked, matches);
+      } catch (IOException exception) {
+        if (Thread.currentThread().isInterrupted()) {
+          throw exception;
+        }
+        // A normal recording search can still succeed when the video filter is unavailable.
+      }
       if (matches.isEmpty()) {
         collectLinkedSongs(expression, checked, matches);
       }
-      return matches;
-    } catch (IOException | JSONException exception) {
-      throw new SearchException(exception);
+    } catch (IOException | JSONException | SearchException exception) {
+      if (localMatches.isEmpty() || Thread.currentThread().isInterrupted()) {
+        throw new SearchException(exception);
+      }
     }
+    return matches.isEmpty() ? localMatches : matches;
   }
 
   private void collectLinkedSongs(String expression, Set<String> checked, List<Song> matches)
@@ -89,7 +99,7 @@ public final class MusicBrainzSearchDataAccessObject implements SearchDataAccess
       }
       final String id = song.getId().substring(SONG_ID_PREFIX.length());
       try {
-        if (client.lookupRecordingLinks(id).stream()
+        if (SampleSongs.youtubeVideo(song) != null || client.lookupRecordingLinks(id).stream()
             .anyMatch(link -> YouTubeLink.videoId(link) != null)) {
           matches.add(song);
         }
@@ -108,7 +118,7 @@ public final class MusicBrainzSearchDataAccessObject implements SearchDataAccess
 
   /** Finds video links for a saved song, including older entries without a recording ID. */
   public List<String> lookupSongVideoLinks(Song song) throws IOException {
-    final String sampleVideo = SampleSongs.youtubeVideo(song.getId());
+    final String sampleVideo = SampleSongs.youtubeVideo(song);
     if (sampleVideo != null) {
       return Collections.singletonList("https://www.youtube.com/watch?v=" + sampleVideo);
     }

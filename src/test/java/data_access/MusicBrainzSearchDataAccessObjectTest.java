@@ -185,6 +185,24 @@ class MusicBrainzSearchDataAccessObjectTest {
     assertEquals("musicbrainz:" + SECOND_ID, matches.get(0).getId());
   }
 
+  @Test
+  void findsPlayableSampleWhenMusicBrainzIsUnavailable() throws Exception {
+    final OkHttpClient http = new OkHttpClient.Builder().addInterceptor(chain ->
+        new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+            .code(503).message("Service busy")
+            .body(ResponseBody.create("{}", MediaType.get("application/json"))).build())
+        .build();
+    final long[] clock = {0};
+    final MusicBrainzClient client = new MusicBrainzClient(http, () -> clock[0],
+        nanos -> clock[0] += nanos);
+    final MusicBrainzSearchDataAccessObject dao =
+        new MusicBrainzSearchDataAccessObject(client, Collections::emptyMap);
+    final List<Song> songs = dao.searchYouTubeSongs("Her Way PARTYNEXTDOOR", SearchMode.ALL);
+    assertEquals(1, songs.size());
+    assertEquals("sample:her-way", songs.get(0).getId());
+    assertEquals(1, dao.lookupSongVideoLinks(songs.get(0)).size());
+  }
+
   private void assertSearchExpression(String query, SearchMode mode, String expected)
       throws SearchException {
     final OkHttpClient httpClient = new OkHttpClient.Builder()
