@@ -34,6 +34,16 @@ final class PlaybackBar extends JPanel {
   private List<Song> queue = Collections.emptyList();
   private int current = -1;
   private boolean shuffleEnabled;
+  private Video video;
+  private boolean updatingVideoPosition;
+  private boolean videoReady;
+  private boolean videoPlaying;
+
+  interface Video {
+    void seek(int seconds);
+    void toggle();
+    void stop();
+  }
 
   PlaybackBar(CoverArtwork artwork, ShuffleController navigation) {
     this(artwork, navigation, enabled -> { });
@@ -86,7 +96,12 @@ final class PlaybackBar extends JPanel {
     progress.setUI(new TimelineUI(progress));
     progress.setOpaque(false);
     progress.getAccessibleContext().setAccessibleName("Playback position");
-    progress.addChangeListener(event -> elapsed.setText(SongRow.formatTime(progress.getValue())));
+    progress.addChangeListener(event -> {
+      elapsed.setText(SongRow.formatTime(progress.getValue()));
+      if (video != null && !updatingVideoPosition && !progress.getValueIsAdjusting()) {
+        video.seek(progress.getValue());
+      }
+    });
     timeline.add(elapsed, BorderLayout.WEST);
     timeline.add(progress, BorderLayout.CENTER);
     timeline.add(duration, BorderLayout.EAST);
@@ -104,6 +119,10 @@ final class PlaybackBar extends JPanel {
     previous.addActionListener(event -> select(navigation.previous()));
     next.addActionListener(event -> select(navigation.next()));
     toggle.addActionListener(event -> {
+      if (video != null) {
+        video.toggle();
+        return;
+      }
       if (!hasKnownDuration()) {
         return;
       }
@@ -137,6 +156,7 @@ final class PlaybackBar extends JPanel {
   }
 
   void clear() {
+    detachVideo();
     clock.stop();
     queue = Collections.emptyList();
     navigation.clear();
@@ -150,6 +170,55 @@ final class PlaybackBar extends JPanel {
     updateControls();
   }
 
+  boolean hasSong() {
+    return current >= 0;
+  }
+
+  void attachVideo(Video source) {
+    detachVideo();
+    clock.stop();
+    progress.setValue(0);
+    progress.setMaximum(1);
+    duration.setText("—");
+    video = source;
+    updateControls();
+  }
+
+  void updateVideoPosition(Video source, int position, int length, boolean playing) {
+    if (video != source) {
+      return;
+    }
+    videoReady = true;
+    videoPlaying = playing;
+    if (!progress.getValueIsAdjusting()) {
+      updatingVideoPosition = true;
+      try {
+        progress.setMaximum(Math.max(1, length));
+        progress.setValue(position);
+        duration.setText(SongRow.formatDuration(length));
+      } finally {
+        updatingVideoPosition = false;
+      }
+    }
+    updateControls();
+  }
+
+  void detachVideo() {
+    if (video == null) {
+      return;
+    }
+    final Video detached = video;
+    video = null;
+    detached.stop();
+    videoReady = false;
+    videoPlaying = false;
+    final int length = current < 0 ? 0 : queue.get(current).getDurationSeconds();
+    progress.setValue(0);
+    progress.setMaximum(Math.max(1, length));
+    duration.setText(SongRow.formatDuration(length));
+    updateControls();
+  }
+
   void refreshArtwork() {
     cover.setIcon(artwork.icon(current < 0 ? null : queue.get(current).getArtwork(), 48));
   }
@@ -158,6 +227,7 @@ final class PlaybackBar extends JPanel {
     if (index < 0 || index >= queue.size()) {
       return;
     }
+    detachVideo();
     clock.stop();
     current = index;
     final Song song = queue.get(current);
@@ -209,6 +279,13 @@ final class PlaybackBar extends JPanel {
         : mode == RepeatMode.SONG ? "Song" : "Off"));
     previous.setEnabled(navigation.hasPrevious());
     next.setEnabled(navigation.hasNext());
+    if (video != null) {
+      toggle.setEnabled(videoReady);
+      progress.setEnabled(videoReady && progress.getMaximum() > 1);
+      toggle.setIcon(videoPlaying ? TransportIcon.PAUSE : TransportIcon.PLAY);
+      configure(toggle, videoPlaying ? "Pause YouTube" : "Play YouTube");
+      return;
+    }
     final boolean playable = hasKnownDuration();
     toggle.setEnabled(playable);
     progress.setEnabled(playable);

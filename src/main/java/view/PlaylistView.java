@@ -30,6 +30,9 @@ public class PlaylistView extends JPanel {
   private final DefaultListModel<Entry> playlists = new DefaultListModel<>();
   private final CoverArtwork artwork = new CoverArtwork(this::refreshArtwork);
   private final PlaybackBar player;
+  private final YouTubePanel youtube;
+  private final CardLayout rightCards = new CardLayout();
+  private final JPanel rightPanel = new JPanel(rightCards);
   private final Set<UUID> shuffledPlaylists = new HashSet<>();
   private UUID playingPlaylistId;
   private final JPanel picker = panel(new BorderLayout(0, 4), SURFACE);
@@ -57,6 +60,7 @@ public class PlaylistView extends JPanel {
     super(new BorderLayout(0, 6));
     this.controller = controller;
     this.player = new PlaybackBar(artwork, shuffleController, this::setPlayingShuffle);
+    youtube = new YouTubePanel(player);
     this.viewModel = viewModel;
     searchPanel = new MusicSearchPanel(searchController, searchViewModel, artwork,
         this::addSelectedSong);
@@ -64,7 +68,9 @@ public class PlaylistView extends JPanel {
         this::addSelectedSong);
     suggestions = new SuggestedSongPicker(suggestedSongs, artwork, this::addSelectedSong);
     buildPicker();
-    picker.setPreferredSize(new Dimension(PICKER_WIDTH, 0));
+    rightPanel.setPreferredSize(new Dimension(PICKER_WIDTH, 0));
+    rightPanel.add(picker, "add");
+    rightPanel.add(youtube, "video");
 
     setPreferredSize(new Dimension(1240, 700));
     setBackground(CANVAS);
@@ -72,8 +78,8 @@ public class PlaylistView extends JPanel {
     library.setOpaque(false);
     library.add(buildSidebar(), BorderLayout.WEST);
     library.add(buildTrackPane(), BorderLayout.CENTER);
-    library.add(picker, BorderLayout.EAST);
-    picker.setVisible(false);
+    library.add(rightPanel, BorderLayout.EAST);
+    rightPanel.setVisible(false);
     add(library, BorderLayout.CENTER);
     add(player, BorderLayout.SOUTH);
     playlistList.addListSelectionListener(event -> {
@@ -214,13 +220,23 @@ public class PlaylistView extends JPanel {
     addSong.setFont(addSong.getFont().deriveFont(Font.PLAIN, 12f));
     addSong.setBorder(BorderFactory.createEmptyBorder(5, 9, 5, 9));
     songActions.add(addSong);
+    final JButton showVideo = button("YouTube", SELECTED, TEXT);
+    showVideo.setBorder(BorderFactory.createEmptyBorder(5, 9, 5, 9));
+    showVideo.addActionListener(event -> {
+      showPicker(false);
+      rightCards.show(rightPanel, "video");
+      rightPanel.setVisible(true);
+      library.revalidate();
+      library.repaint();
+    });
+    songActions.add(showVideo);
     shuffle.setFont(shuffle.getFont().deriveFont(Font.PLAIN, 12f));
     shuffle.setBorder(BorderFactory.createEmptyBorder(5, 9, 5, 9));
     shuffle.setToolTipText("Toggle randomized playback without changing playlist order");
     shuffle.getAccessibleContext().setAccessibleName("Shuffle playlist");
     songActions.add(shuffle);
     heading.add(songActions, BorderLayout.SOUTH);
-    addSong.addActionListener(event -> showPicker(!picker.isVisible()));
+    addSong.addActionListener(event -> showPicker(!isPickerOpen()));
     shuffle.addActionListener(event -> shuffleSelected());
 
     final JPopupMenu options = popupMenu();
@@ -270,7 +286,7 @@ public class PlaylistView extends JPanel {
   }
 
   private void refreshPlaylists() {
-    final boolean suggestionsOpen = picker.isVisible();
+    final boolean suggestionsOpen = isPickerOpen();
     playlistList.getSelectionModel().setValueIsAdjusting(true);
     playlists.clear();
     int selectedIndex = -1;
@@ -285,7 +301,9 @@ public class PlaylistView extends JPanel {
     }
     playlistList.getSelectionModel().setValueIsAdjusting(false);
     showSelectedTracks();
-    showPicker(suggestionsOpen && playlistList.getSelectedValue() != null);
+    if (suggestionsOpen) {
+      showPicker(playlistList.getSelectedValue() != null);
+    }
   }
 
   private void showSelectedTracks() {
@@ -323,7 +341,9 @@ public class PlaylistView extends JPanel {
   }
 
   private void resetPlayback() {
+    showPicker(false);
     player.clear();
+    rightPanel.setVisible(false);
     shuffledPlaylists.clear();
     playingPlaylistId = null;
   }
@@ -371,13 +391,23 @@ public class PlaylistView extends JPanel {
     }
   }
 
+  private boolean isPickerOpen() {
+    return rightPanel.isVisible() && picker.isVisible();
+  }
+
   private void showPicker(boolean visible) {
-    if (!visible && picker.isVisible()) {
+    if (!visible && isPickerOpen()) {
       searchPanel.resetSearch();
       albumPanel.resetSearch();
       suggestions.clear();
     }
-    picker.setVisible(visible);
+    if (visible) {
+      player.detachVideo();
+      rightCards.show(rightPanel, "add");
+      rightPanel.setVisible(true);
+    } else if (isPickerOpen()) {
+      rightPanel.setVisible(false);
+    }
     refreshSuggestions();
     library.revalidate();
     library.repaint();
@@ -385,7 +415,7 @@ public class PlaylistView extends JPanel {
 
   private void refreshSuggestions() {
     final Entry selected = playlistList.getSelectedValue();
-    if (picker.isVisible() && suggestions.isVisible() && selected != null) {
+    if (isPickerOpen() && suggestions.isVisible() && selected != null) {
       suggestions.showPlaylist(selected.getId(), selected.getTracks());
     }
   }

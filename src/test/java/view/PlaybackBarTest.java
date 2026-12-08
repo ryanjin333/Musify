@@ -91,6 +91,39 @@ class PlaybackBarTest {
     });
   }
 
+  @Test
+  void videoPositionUpdatesTheBarWithoutSendingASeekBack() throws Exception {
+    SwingUtilities.invokeAndWait(() -> {
+      final PlaybackBar player = new PlaybackBar(new CoverArtwork(() -> { }),
+          new ShuffleController(new ShuffleInteractor()));
+      final java.util.List<Integer> seeks = new java.util.ArrayList<>();
+      final PlaybackBar.Video video = new PlaybackBar.Video() {
+        public void seek(int seconds) {
+          seeks.add(seconds);
+        }
+
+        public void toggle() {
+        }
+
+        public void stop() {
+        }
+      };
+      try {
+        player.play(Collections.singletonList(KNOWN), 0, false);
+        player.attachVideo(video);
+        player.updateVideoPosition(video, 24, 120, false);
+        assertEquals(24, slider(player).getValue());
+        assertEquals(120, slider(player).getMaximum());
+        assertTrue(seeks.isEmpty());
+
+        slider(player).setValue(70);
+        assertEquals(Collections.singletonList(70), seeks);
+      } finally {
+        player.clear();
+      }
+    });
+  }
+
   private static void clickTimeline(JSlider timeline, int x) {
     timeline.dispatchEvent(new MouseEvent(timeline, MouseEvent.MOUSE_PRESSED,
         0, InputEvent.BUTTON1_DOWN_MASK, x, 12, 1, false, MouseEvent.BUTTON1));
