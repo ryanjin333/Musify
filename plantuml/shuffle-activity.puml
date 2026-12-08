@@ -20,13 +20,13 @@ if (Playlist exists?) then (Yes)
 
     else (No)
 
-        :Present insufficient songs error;
+        :Insufficient songs error;
 
     endif
 
 else (No)
 
-    :Present playlist not found error;
+    :Selected playlist not found error;
 
 endif
 

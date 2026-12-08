@@ -1,0 +1,63 @@
+@startuml
+title Playlist randomization - Class dependencies
+skinparam classAttributeIconSize 0
+hide empty members
+
+package "Entities" {
+    class Playlist {
+        +getId(): UUID
+        +getTracks(): List<Song>
+        +withTracks(tracks): Playlist
+    }
+    class Song
+    Playlist "1" --> "0..*" Song : tracks
+}
+
+package "Use cases" {
+    interface ShuffleInputBoundary {
+        +execute(username, playlistId)
+    }
+    interface ShuffleOutputBoundary {
+        +prepareSuccessView(playlists, selectedId)
+        +prepareFailView(error)
+    }
+    interface PlaylistDataAccessInterface {
+        +findAll(username): List<Playlist>
+        +save(username, playlist)
+    }
+    interface PlaylistOutputBoundary
+    class ShuffleInteractor
+    ShuffleInteractor ..|> ShuffleInputBoundary
+    ShuffleInteractor --> ShuffleOutputBoundary
+    ShuffleInteractor --> PlaylistDataAccessInterface
+    ShuffleInteractor ..> Playlist
+    ShuffleInteractor ..> Song
+}
+
+package "Interface adapters" {
+    class ShuffleController
+    class ShufflePresenter
+    class PlaylistPresenter
+    class PlaylistViewModel
+    ShuffleController --> ShuffleInputBoundary
+    ShufflePresenter ..|> ShuffleOutputBoundary
+    ShufflePresenter --> PlaylistOutputBoundary
+    PlaylistPresenter ..|> PlaylistOutputBoundary
+    PlaylistPresenter --> PlaylistViewModel
+}
+
+package "Frameworks and drivers" {
+    class PlaylistView
+    class FilePlaylistDataAccessObject
+    PlaylistView --> ShuffleController
+    PlaylistView --> PlaylistViewModel
+    FilePlaylistDataAccessObject ..|> PlaylistDataAccessInterface
+}
+
+legend bottom
+    Solid arrow: reference or association
+    Dashed arrow: dependency
+    Dashed hollow triangle: implements interface
+    Focused diagram: unrelated playlist operations and members omitted.
+endlegend
+@enduml
