@@ -15,24 +15,28 @@ import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import javax.swing.*;
 
 public class PlaylistView extends JPanel {
   private static final int SIDEBAR_WIDTH = 256;
   private static final int PICKER_WIDTH = 320;
   private final PlaylistController controller;
-  private final ShuffleController shuffleController;
   private final PlaylistViewModel viewModel;
   private final DefaultListModel<Entry> playlists = new DefaultListModel<>();
   private final CoverArtwork artwork = new CoverArtwork(this::refreshArtwork);
-  private final PlaybackBar player = new PlaybackBar(artwork);
+  private final PlaybackBar player;
+  private final Set<UUID> shuffledPlaylists = new HashSet<>();
+  private UUID playingPlaylistId;
   private final JPanel picker = new JPanel(new BorderLayout(0, 4));
   private final MusicSearchPanel searchPanel;
   private final AlbumSearchPanel albumPanel;
   private final JPanel library = new JPanel(new BorderLayout(12, 0));
   private final JButton addSong = button("Add song", SELECTED, TEXT);
-  private final JButton shuffle = button("Shuffle", SELECTED, TEXT);
+  private final JButton shuffle = button("Shuffle: Off", SELECTED, TEXT);
   private final DefaultListModel<Song> tracks = new DefaultListModel<>();
   private final JList<Entry> playlistList = new JList<>(playlists);
   private final JList<Song> trackList = new JList<>(tracks);
@@ -50,7 +54,7 @@ public class PlaylistView extends JPanel {
             AlbumController albumController, AlbumViewModel albumViewModel) {
     super(new BorderLayout(0, 6));
     this.controller = controller;
-    this.shuffleController = shuffleController;
+    this.player = new PlaybackBar(artwork, shuffleController, this::setPlayingShuffle);
     this.viewModel = viewModel;
     searchPanel = new MusicSearchPanel(searchController, searchViewModel, artwork,
         this::addSelectedSong, () -> showPicker(false));
@@ -196,7 +200,7 @@ public class PlaylistView extends JPanel {
     songActions.add(addSong);
     shuffle.setFont(shuffle.getFont().deriveFont(Font.PLAIN, 12f));
     shuffle.setBorder(BorderFactory.createEmptyBorder(5, 9, 5, 9));
-    shuffle.setToolTipText("Randomize and save playlist order");
+    shuffle.setToolTipText("Toggle randomized playback without changing playlist order");
     shuffle.getAccessibleContext().setAccessibleName("Shuffle playlist");
     songActions.add(shuffle);
     heading.add(songActions, BorderLayout.SOUTH);
@@ -242,6 +246,7 @@ public class PlaylistView extends JPanel {
 
   public void loadPlaylists(String username) {
     if (!username.equals(this.username)) {
+      resetPlayback();
       showPicker(false);
     }
     this.username = username;
@@ -271,7 +276,7 @@ public class PlaylistView extends JPanel {
     final Entry selected = playlistList.getSelectedValue();
     playlistMenu.setEnabled(selected != null);
     addSong.setEnabled(selected != null);
-    shuffle.setEnabled(selected != null && selected.getTracks().size() >= 2);
+    updateShuffleButton(selected);
     if (selected == null) {
       showPicker(false);
     }
@@ -295,15 +300,51 @@ public class PlaylistView extends JPanel {
 
   void clearSession() {
     username = null;
-    player.clear();
+    resetPlayback();
+    updateShuffleButton(null);
     showPicker(false);
+  }
+
+  private void resetPlayback() {
+    player.clear();
+    shuffledPlaylists.clear();
+    playingPlaylistId = null;
+  }
+
+  private void updateShuffleButton(Entry selected) {
+    final boolean enabled = selected != null && shuffledPlaylists.contains(selected.getId());
+    shuffle.setEnabled(username != null && selected != null
+        && (enabled || selected.getTracks().size() >= 2));
+    shuffle.setText(enabled ? "Shuffle: On" : "Shuffle: Off");
+    shuffle.setBackground(enabled ? TEXT : SELECTED);
+    shuffle.setForeground(enabled ? CANVAS : TEXT);
+  }
+
+  private void setPlayingShuffle(boolean enabled) {
+    if (playingPlaylistId != null && username != null) {
+      if (enabled) {
+        shuffledPlaylists.add(playingPlaylistId);
+      } else {
+        shuffledPlaylists.remove(playingPlaylistId);
+      }
+      updateShuffleButton(playlistList.getSelectedValue());
+    }
   }
 
   private void shuffleSelected() {
     final Entry selected = playlistList.getSelectedValue();
-    if (selected != null && username != null) {
-      shuffleController.shuffle(username, selected.getId());
+    if (selected == null || username == null || !shuffle.isEnabled()) {
+      return;
     }
+    final UUID id = selected.getId();
+    final boolean enabled = !shuffledPlaylists.remove(id);
+    if (enabled) {
+      shuffledPlaylists.add(id);
+    }
+    if (id.equals(playingPlaylistId)) {
+      player.setShuffleEnabled(enabled);
+    }
+    updateShuffleButton(selected);
   }
 
   private void addSelectedSong(Song song) {
@@ -372,8 +413,11 @@ public class PlaylistView extends JPanel {
   }
 
   private void playTrack(int index) {
-    if (index >= 0) {
-      player.play(Collections.list(tracks.elements()), index);
+    final Entry selected = playlistList.getSelectedValue();
+    if (selected != null && index >= 0 && index < tracks.size()) {
+      playingPlaylistId = selected.getId();
+      player.play(Collections.list(tracks.elements()), index,
+          shuffledPlaylists.contains(playingPlaylistId));
     }
   }
 

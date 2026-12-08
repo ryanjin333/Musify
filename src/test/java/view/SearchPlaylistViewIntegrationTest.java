@@ -17,6 +17,8 @@ import interface_adapter.search.SearchViewModel;
 import interface_adapter.shuffle.ShuffleController;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Rectangle;
+import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -32,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import use_case.playlist.PlaylistDataAccessInterface;
 import use_case.playlist.PlaylistInteractor;
 import use_case.search.SearchInteractor;
+import use_case.shuffle.ShuffleInteractor;
 
 /** Verifies that a search result can be added through the real playlist view and use case. */
 class SearchPlaylistViewIntegrationTest {
@@ -51,7 +54,7 @@ class SearchPlaylistViewIntegrationTest {
       final PlaylistController playlistController = new PlaylistController(
           new PlaylistInteractor(storage, playlistPresenter));
       final ShuffleController shuffleController = new ShuffleController(
-          (username, playlistId) -> { });
+          new ShuffleInteractor());
       final SearchController searchController = new SearchController(new SearchInteractor(
           (query, mode) -> Collections.singletonList(discovered),
           new SearchPresenter(searchModel, SwingUtilities::invokeLater)));
@@ -95,6 +98,86 @@ class SearchPlaylistViewIntegrationTest {
     });
   }
 
+  @Test
+  void shuffleToggleIsPlaylistSpecificAndDoesNotSave() throws Exception {
+    final Song firstSong = new Song("one", "First", "Artist", "Album", 180, null);
+    final Song secondSong = new Song("two", "Second", "Artist", "Album", 180, null);
+    final List<Song> songs = Arrays.asList(firstSong, secondSong);
+    final Playlist first = new Playlist("First", songs);
+    final Playlist second = new Playlist("Second", songs);
+    final TestStorage storage = new TestStorage(first, second);
+    SwingUtilities.invokeAndWait(() -> {
+      final PlaylistViewModel model = new PlaylistViewModel();
+      final PlaylistController controller = new PlaylistController(
+          new PlaylistInteractor(storage, new PlaylistPresenter(model)));
+      final PlaylistView view = new PlaylistView(controller,
+          new ShuffleController(new ShuffleInteractor()), model, Collections.emptyList(),
+          new SearchController(input -> { }), new SearchViewModel(),
+          new AlbumController((title, artist) -> { }, album -> { }), new AlbumViewModel());
+      view.loadPlaylists("owner");
+      final JButton shuffle = findButton(view, "Shuffle: Off");
+      final JList<?> playlists = find(view, JList.class, item ->
+          item.getModel().getSize() == 2
+              && item.getModel().getElementAt(0) instanceof PlaylistViewModel.Entry);
+      shuffle.doClick(0);
+      assertEquals("Shuffle: On", shuffle.getText());
+      playlists.setSelectedIndex(1);
+      assertEquals("Shuffle: Off", shuffle.getText());
+      playlists.setSelectedIndex(0);
+      assertEquals("Shuffle: On", shuffle.getText());
+      assertEquals(0, storage.saves);
+      assertEquals(songs, storage.findAll("owner").get(0).getTracks());
+      view.clearSession();
+      view.loadPlaylists("owner");
+      assertEquals("Shuffle: Off", shuffle.getText());
+      view.clearSession();
+    });
+  }
+
+  @Test
+  void playbackShuffleChangesPlayingPlaylistNotOtherSelectedPlaylist() throws Exception {
+    final Song one = new Song("one", "First", "Artist", "Album", 180, null);
+    final Song two = new Song("two", "Second", "Artist", "Album", 180, null);
+    final List<Song> songs = Arrays.asList(one, two);
+    final TestStorage storage = new TestStorage(new Playlist("First", songs),
+        new Playlist("Second", songs));
+    SwingUtilities.invokeAndWait(() -> {
+      final PlaylistViewModel model = new PlaylistViewModel();
+      final PlaylistView view = new PlaylistView(new PlaylistController(
+          new PlaylistInteractor(storage, new PlaylistPresenter(model))),
+          new ShuffleController(new ShuffleInteractor()), model, Collections.emptyList(),
+          new SearchController(input -> { }), new SearchViewModel(),
+          new AlbumController((title, artist) -> { }, album -> { }), new AlbumViewModel());
+      try {
+        view.loadPlaylists("owner");
+        final JList<?> tracks = find(view, JList.class, item -> item.getModel().getSize() == 2
+            && item.getModel().getElementAt(0) instanceof Song);
+        tracks.setSize(500, 200);
+        final Rectangle row = tracks.getCellBounds(0, 0);
+        tracks.dispatchEvent(new MouseEvent(tracks, MouseEvent.MOUSE_CLICKED,
+            System.currentTimeMillis(), 0, row.x + 5, row.y + 5, 2, false, MouseEvent.BUTTON1));
+        final JButton header = findButton(view, "Shuffle: Off");
+        final JButton bottom = find(view, JButton.class, item -> "Shuffle playback: Off"
+            .equals(item.getAccessibleContext().getAccessibleName()));
+        assertTrue(bottom.isEnabled());
+        header.doClick(0);
+        assertTrue(bottom.isSelected());
+        final JList<?> playlists = find(view, JList.class, item -> item.getModel().getSize() == 2
+            && item.getModel().getElementAt(0) instanceof PlaylistViewModel.Entry);
+        playlists.setSelectedIndex(1);
+        assertEquals("Shuffle: Off", header.getText());
+        bottom.doClick(0);
+        assertEquals("Shuffle: Off", header.getText());
+        bottom.doClick(0);
+        playlists.setSelectedIndex(0);
+        assertEquals("Shuffle: On", header.getText());
+        assertEquals(0, storage.saves);
+      } finally {
+        view.clearSession();
+      }
+    });
+  }
+
   private static JButton findButton(Container parent, String text) {
     return find(parent, JButton.class, button -> text.equals(button.getText()));
   }
@@ -124,6 +207,7 @@ class SearchPlaylistViewIntegrationTest {
 
   private static final class TestStorage implements PlaylistDataAccessInterface {
     private final List<Playlist> playlists;
+    private int saves;
 
     TestStorage(Playlist first, Playlist second) {
       playlists = new ArrayList<>(Arrays.asList(first, second));
@@ -136,6 +220,7 @@ class SearchPlaylistViewIntegrationTest {
 
     @Override
     public void save(String username, Playlist playlist) {
+      saves++;
       for (int i = 0; i < playlists.size(); i++) {
         if (playlists.get(i).getId().equals(playlist.getId())) {
           playlists.set(i, playlist);

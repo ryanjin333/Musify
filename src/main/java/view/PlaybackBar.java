@@ -3,12 +3,15 @@ package view;
 import static view.LibraryStyle.*;
 
 import entity.Song;
+import interface_adapter.shuffle.ShuffleController;
 import java.awt.*;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Consumer;
 import javax.swing.*;
 import javax.swing.plaf.basic.BasicSliderUI;
+import use_case.shuffle.RepeatMode;
 
 final class PlaybackBar extends JPanel {
   private final JLabel cover = new JLabel();
@@ -16,6 +19,8 @@ final class PlaybackBar extends JPanel {
   private final JLabel emptyTitle = label("No song playing", 13, Font.PLAIN, MUTED);
   private final JLabel title = label("", 13, Font.PLAIN, TEXT);
   private final JLabel artist = label("", 12, Font.PLAIN, MUTED);
+  private final JButton shuffle = transportButton(TransportIcon.SHUFFLE);
+  private final JButton repeat = transportButton(TransportIcon.REPEAT);
   private final JButton previous = transportButton(TransportIcon.PREVIOUS);
   private final JButton toggle = transportButton(TransportIcon.PLAY);
   private final JButton next = transportButton(TransportIcon.NEXT);
@@ -24,12 +29,20 @@ final class PlaybackBar extends JPanel {
   private final JLabel duration = label("0:00", 11, Font.PLAIN, MUTED);
   private final Timer clock = new Timer(1000, event -> advance());
   private final CoverArtwork artwork;
+  private final ShuffleController navigation;
   private List<Song> queue = Collections.emptyList();
   private int current = -1;
+  private boolean shuffleEnabled;
 
-  PlaybackBar(CoverArtwork artwork) {
+  PlaybackBar(CoverArtwork artwork, ShuffleController navigation) {
+    this(artwork, navigation, enabled -> { });
+  }
+
+  PlaybackBar(CoverArtwork artwork, ShuffleController navigation,
+      Consumer<Boolean> shuffleChanged) {
     super(new BorderLayout(24, 0));
     this.artwork = artwork;
+    this.navigation = navigation;
     setOpaque(false);
     setBorder(BorderFactory.createEmptyBorder(3, 16, 8, 16));
 
@@ -60,9 +73,11 @@ final class PlaybackBar extends JPanel {
     configure(previous, "Previous song");
     configure(toggle, "Play demo");
     configure(next, "Next song");
+    transport.add(shuffle);
     transport.add(previous);
     transport.add(toggle);
     transport.add(next);
+    transport.add(repeat);
     player.add(transport, BorderLayout.NORTH);
 
     final JPanel timeline = new JPanel(new BorderLayout(10, 0));
@@ -77,8 +92,16 @@ final class PlaybackBar extends JPanel {
     player.add(timeline, BorderLayout.CENTER);
     add(player, BorderLayout.CENTER);
 
-    previous.addActionListener(event -> select(current - 1));
-    next.addActionListener(event -> select(current + 1));
+    shuffle.addActionListener(event -> {
+      setShuffleEnabled(!shuffleEnabled);
+      shuffleChanged.accept(shuffleEnabled);
+    });
+    repeat.addActionListener(event -> {
+      navigation.cycleRepeat();
+      updateControls();
+    });
+    previous.addActionListener(event -> select(navigation.previous()));
+    next.addActionListener(event -> select(navigation.next()));
     toggle.addActionListener(event -> {
       if (!hasKnownDuration()) {
         return;
@@ -96,14 +119,27 @@ final class PlaybackBar extends JPanel {
     clear();
   }
 
-  void play(List<Song> songs, int index) {
+  void play(List<Song> songs, int index, boolean shuffled) {
+    if (index < 0 || index >= songs.size()) {
+      return;
+    }
     queue = new ArrayList<>(songs);
+    shuffleEnabled = shuffled;
+    navigation.start(queue.size(), index, shuffled);
     select(index);
+  }
+
+  void setShuffleEnabled(boolean enabled) {
+    shuffleEnabled = enabled;
+    navigation.setEnabled(enabled);
+    updateControls();
   }
 
   void clear() {
     clock.stop();
     queue = Collections.emptyList();
+    navigation.clear();
+    shuffleEnabled = false;
     current = -1;
     progress.setMaximum(1);
     progress.setValue(0);
@@ -143,8 +179,9 @@ final class PlaybackBar extends JPanel {
     }
     progress.setValue(progress.getValue() + 1);
     if (progress.getValue() >= progress.getMaximum()) {
-      if (current + 1 < queue.size()) {
-        select(current + 1);
+      final int following = navigation.automaticNext();
+      if (following >= 0) {
+        select(following);
       } else {
         clock.stop();
         updateControls();
@@ -157,8 +194,20 @@ final class PlaybackBar extends JPanel {
   }
 
   private void updateControls() {
-    previous.setEnabled(current > 0);
-    next.setEnabled(current >= 0 && current + 1 < queue.size());
+    shuffle.setEnabled(current >= 0 && (queue.size() > 1 || shuffleEnabled));
+    shuffle.setSelected(shuffleEnabled);
+    configure(shuffle, "Shuffle playback: " + (shuffleEnabled ? "On" : "Off"));
+    final RepeatMode mode = navigation.getRepeatMode();
+    repeat.setEnabled(current >= 0);
+    repeat.setSelected(mode != RepeatMode.OFF);
+    final TransportIcon repeatIcon = mode == RepeatMode.SONG
+        ? TransportIcon.REPEAT_ONE : TransportIcon.REPEAT;
+    repeat.setIcon(repeatIcon);
+    repeat.setDisabledIcon(repeatIcon);
+    configure(repeat, "Repeat: " + (mode == RepeatMode.PLAYLIST ? "Playlist"
+        : mode == RepeatMode.SONG ? "Song" : "Off"));
+    previous.setEnabled(navigation.hasPrevious());
+    next.setEnabled(navigation.hasNext());
     final boolean playable = hasKnownDuration();
     toggle.setEnabled(playable);
     progress.setEnabled(playable);
@@ -226,7 +275,7 @@ final class PlaybackBar extends JPanel {
   }
 
   private enum TransportIcon implements Icon {
-    PREVIOUS, PLAY, PAUSE, NEXT;
+    SHUFFLE, PREVIOUS, PLAY, PAUSE, NEXT, REPEAT, REPEAT_ONE;
 
     @Override
     public int getIconWidth() {
@@ -243,7 +292,11 @@ final class PlaybackBar extends JPanel {
       final Graphics2D icon = (Graphics2D) graphics.create();
       icon.translate(x, y);
       icon.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-      if (this == PLAY || this == PAUSE) {
+      if (this == SHUFFLE || this == REPEAT || this == REPEAT_ONE) {
+        icon.translate(3.4, 3.4);
+        icon.scale(0.75, 0.75);
+        paintModeIcon((AbstractButton) component, icon);
+      } else if (this == PLAY || this == PAUSE) {
         icon.setColor(component.isEnabled() ? TEXT : SELECTED);
         icon.fillOval(0, 0, getIconWidth(), getIconHeight());
         icon.setColor(component.isEnabled() ? CANVAS : MUTED);
@@ -263,6 +316,34 @@ final class PlaybackBar extends JPanel {
         icon.fillRoundRect(22, 10, 3, 14, 2, 2);
       }
       icon.dispose();
+    }
+
+    private void paintModeIcon(AbstractButton button, Graphics2D icon) {
+      final boolean active = button.isEnabled() && button.isSelected();
+      icon.setColor(active ? TEXT : MUTED);
+      icon.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+      if (this == SHUFFLE) {
+        icon.drawPolyline(new int[]{7, 11, 23, 27}, new int[]{10, 10, 23, 23}, 4);
+        icon.drawPolyline(new int[]{7, 11, 23, 27}, new int[]{23, 23, 10, 10}, 4);
+        arrowRight(icon, 27, 10);
+        arrowRight(icon, 27, 23);
+      } else {
+        icon.drawPolyline(new int[]{7, 7, 26}, new int[]{15, 9, 9}, 3);
+        arrowRight(icon, 26, 9);
+        icon.drawPolyline(new int[]{26, 26, 7}, new int[]{18, 24, 24}, 3);
+        icon.drawPolyline(new int[]{11, 7, 11}, new int[]{20, 24, 28}, 3);
+        if (this == REPEAT_ONE) {
+          icon.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+          icon.drawString("1", 14, 21);
+        }
+      }
+      if (active) {
+        icon.fillOval(15, 30, 4, 4);
+      }
+    }
+
+    private static void arrowRight(Graphics2D icon, int x, int y) {
+      icon.drawPolyline(new int[]{x - 4, x, x - 4}, new int[]{y - 4, y, y + 4}, 3);
     }
   }
 
