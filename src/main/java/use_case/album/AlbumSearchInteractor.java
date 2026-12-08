@@ -23,7 +23,7 @@ public final class AlbumSearchInteractor implements AlbumSearchInputBoundary {
   }
 
   @Override
-  public void execute(String query) {
+  public void execute(String query, String artist) {
     if (query == null || query.trim().isEmpty()) {
       presenter.prepareFailView("Enter an album title to search.");
       return;
@@ -31,7 +31,7 @@ public final class AlbumSearchInteractor implements AlbumSearchInputBoundary {
     final String title = query.trim();
     final List<Album> albums;
     try {
-      albums = dataAccess.searchAlbums(title);
+      albums = dataAccess.searchAlbums(title, artist == null ? "" : artist.trim());
     } catch (AlbumDiscoveryException exception) {
       presenter.prepareFailView("Could not search for albums. Please try again.");
       return;

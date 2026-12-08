@@ -7,5 +7,15 @@ public interface AlbumSearchInputBoundary {
    *
    * @param query user-entered title
    */
-  void execute(String query);
+  default void execute(String query) {
+    execute(query, "");
+  }
+
+  /**
+   * Searches by title with an optional artist restriction.
+   *
+   * @param query user-entered title
+   * @param artist optional artist
+   */
+  void execute(String query, String artist);
 }

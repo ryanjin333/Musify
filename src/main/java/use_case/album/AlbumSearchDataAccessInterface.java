@@ -12,5 +12,17 @@ public interface AlbumSearchDataAccessInterface {
    * @return matching editions in source order, possibly empty
    * @throws AlbumDiscoveryException if the search fails
    */
-  List<Album> searchAlbums(String query) throws AlbumDiscoveryException;
+  default List<Album> searchAlbums(String query) throws AlbumDiscoveryException {
+    return searchAlbums(query, "");
+  }
+
+  /**
+   * Finds editions by title and optional credited artist.
+   *
+   * @param query validated title
+   * @param artist optional artist, or an empty string
+   * @return matching editions
+   * @throws AlbumDiscoveryException if the search fails
+   */
+  List<Album> searchAlbums(String query, String artist) throws AlbumDiscoveryException;
 }

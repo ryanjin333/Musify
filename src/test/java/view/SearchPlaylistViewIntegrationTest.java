@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import entity.Playlist;
 import entity.Song;
+import interface_adapter.album.AlbumController;
+import interface_adapter.album.AlbumViewModel;
 import interface_adapter.playlist.PlaylistController;
 import interface_adapter.playlist.PlaylistPresenter;
 import interface_adapter.playlist.PlaylistViewModel;
@@ -54,10 +56,11 @@ class SearchPlaylistViewIntegrationTest {
           (query, mode) -> Collections.singletonList(discovered),
           new SearchPresenter(searchModel, SwingUtilities::invokeLater)));
       view[0] = new PlaylistView(playlistController, shuffleController, playlistModel,
-          Collections.emptyList(), searchController, searchModel);
+          Collections.emptyList(), searchController, searchModel,
+          new AlbumController((title, artist) -> { }, album -> { }), new AlbumViewModel());
       view[0].loadPlaylists("owner");
       findButton(view[0], "Add song").doClick();
-      findButton(view[0], "Search music").doClick();
+      findButton(view[0], "Songs").doClick();
       final MusicSearchPanel panel = find(view[0], MusicSearchPanel.class, item -> true);
       final JButton add = findButton(panel, "Add to playlist");
       final JList<?> results = find(panel, JList.class, item -> true);

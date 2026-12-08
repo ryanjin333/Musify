@@ -4,9 +4,13 @@ import data_access.FileUserDataAccessObject;
 import data_access.FilePlaylistDataAccessObject;
 import data_access.SampleSongs;
 import data_access.MusicBrainzClient;
+import data_access.MusicBrainzAlbumDataAccessObject;
 import data_access.MusicBrainzSearchDataAccessObject;
 import entity.UserFactory;
 import interface_adapter.ViewManagerModel;
+import interface_adapter.album.AlbumController;
+import interface_adapter.album.AlbumPresenter;
+import interface_adapter.album.AlbumViewModel;
 import interface_adapter.logged_in.ChangePasswordController;
 import interface_adapter.logged_in.ChangePasswordPresenter;
 import interface_adapter.logged_in.LoggedInViewModel;
@@ -26,6 +30,8 @@ import interface_adapter.shuffle.ShufflePresenter;
 import interface_adapter.signup.SignupController;
 import interface_adapter.signup.SignupPresenter;
 import interface_adapter.signup.SignupViewModel;
+import use_case.album.AlbumSearchInteractor;
+import use_case.album.AlbumTracksInteractor;
 import use_case.change_password.ChangePasswordInputBoundary;
 import use_case.change_password.ChangePasswordInteractor;
 import use_case.change_password.ChangePasswordOutputBoundary;
@@ -127,8 +133,18 @@ public class AppBuilder {
                 new MusicBrainzSearchDataAccessObject(musicClient), searchPresenter);
         final SearchController searchController = new SearchController(searchInteractor);
 
+        final AlbumViewModel albumViewModel = new AlbumViewModel();
+        final AlbumPresenter albumPresenter = new AlbumPresenter(
+                albumViewModel, SwingUtilities::invokeLater);
+        final MusicBrainzAlbumDataAccessObject albumData =
+                new MusicBrainzAlbumDataAccessObject(musicClient);
+        final AlbumController albumController = new AlbumController(
+                new AlbumSearchInteractor(albumData, albumPresenter),
+                new AlbumTracksInteractor(albumData, albumPresenter));
+
         loggedInView.setPlaylistView(new PlaylistView(playlistController, shuffleController,
-                playlistViewModel, SampleSongs.all(), searchController, searchViewModel));
+                playlistViewModel, SampleSongs.all(), searchController, searchViewModel,
+                albumController, albumViewModel));
         return this;
     }
 

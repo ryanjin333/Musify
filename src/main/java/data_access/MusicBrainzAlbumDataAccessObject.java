@@ -30,11 +30,13 @@ public final class MusicBrainzAlbumDataAccessObject implements AlbumSearchDataAc
   }
 
   @Override
-  public List<Album> searchAlbums(String query) throws AlbumDiscoveryException {
-    final String phrase = "\"" + query.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+  public List<Album> searchAlbums(String query, String artist) throws AlbumDiscoveryException {
+    String expression = "release:" + quote(query) + " AND primarytype:album";
+    if (artist != null && !artist.trim().isEmpty()) {
+      expression += " AND artist:" + quote(artist.trim());
+    }
     try {
-      final JSONObject response = client.searchReleases(
-          "release:" + phrase + " AND primarytype:album");
+      final JSONObject response = client.searchReleases(expression);
       return readAlbums(response.getJSONArray("releases"));
     } catch (IOException | JSONException exception) {
       throw new AlbumDiscoveryException(exception);
@@ -52,6 +54,10 @@ public final class MusicBrainzAlbumDataAccessObject implements AlbumSearchDataAc
     } catch (IOException | JSONException exception) {
       throw new AlbumDiscoveryException(exception);
     }
+  }
+
+  private String quote(String query) {
+    return "\"" + query.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
   }
 
   private List<Album> readAlbums(JSONArray releases) {

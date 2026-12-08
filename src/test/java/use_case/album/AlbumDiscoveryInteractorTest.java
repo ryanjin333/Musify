@@ -24,7 +24,7 @@ class AlbumDiscoveryInteractorTest {
   @Test
   void rejectsBlankSearchWithoutAccessingSource() {
     final SearchResult result = new SearchResult();
-    final AlbumSearchInteractor interactor = new AlbumSearchInteractor(query -> {
+    final AlbumSearchInteractor interactor = new AlbumSearchInteractor((query, artist) -> {
       throw new AssertionError("Invalid query must not access source");
     }, result);
     interactor.execute("   ");
@@ -38,7 +38,7 @@ class AlbumDiscoveryInteractorTest {
   void trimsQueryAndPreservesDistinctEditionsInSourceOrder() {
     final SearchResult result = new SearchResult();
     final List<Album> source = new ArrayList<>(Arrays.asList(first, second));
-    new AlbumSearchInteractor(query -> {
+    new AlbumSearchInteractor((query, artist) -> {
       assertEquals("Album", query);
       return source;
     }, result).execute("  Album  ");
@@ -50,9 +50,21 @@ class AlbumDiscoveryInteractorTest {
   }
 
   @Test
+  void trimsOptionalArtistBeforeAccessingSource() {
+    final SearchResult result = new SearchResult();
+    new AlbumSearchInteractor((query, artist) -> {
+      assertEquals("Album", query);
+      assertEquals("Artist", artist);
+      return Collections.singletonList(first);
+    }, result).execute(" Album ", " Artist ");
+    assertEquals(Collections.singletonList(first), result.albums);
+  }
+
+  @Test
   void presentsEmptyAlbumSearchAsSuccess() {
     final SearchResult result = new SearchResult();
-    new AlbumSearchInteractor(query -> Collections.emptyList(), result).execute("Missing");
+    new AlbumSearchInteractor((query, artist) -> Collections.emptyList(), result)
+        .execute("Missing");
     assertTrue(result.albums.isEmpty());
     assertNull(result.error);
   }
@@ -60,7 +72,7 @@ class AlbumDiscoveryInteractorTest {
   @Test
   void presentsAlbumSourceFailure() {
     final SearchResult result = new SearchResult();
-    new AlbumSearchInteractor(query -> {
+    new AlbumSearchInteractor((query, artist) -> {
       throw new AlbumDiscoveryException(new IllegalStateException("Source unavailable"));
     }, result).execute("Album");
     assertEquals("Could not search for albums. Please try again.", result.error);

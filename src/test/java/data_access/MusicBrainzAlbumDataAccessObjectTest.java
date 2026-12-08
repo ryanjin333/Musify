@@ -47,6 +47,14 @@ class MusicBrainzAlbumDataAccessObjectTest {
   }
 
   @Test
+  void restrictsReleaseSearchToOptionalArtist() throws AlbumDiscoveryException {
+    final MusicBrainzAlbumDataAccessObject dao = returning(200, "{\"releases\":[]}", request ->
+        assertEquals("release:\"Blonde\" AND primarytype:album AND artist:\"Frank Ocean\"",
+            request.url().queryParameter("query")));
+    assertTrue(dao.searchAlbums("Blonde", "Frank Ocean").isEmpty());
+  }
+
+  @Test
   void preservesDistinctEditionsAndOptionalCountryMetadata() throws AlbumDiscoveryException {
     final JSONObject first = release(RELEASE, "Album").put("date", "2016-08")
         .put("country", "XW").put("artist-credit", credits("Artist"));
