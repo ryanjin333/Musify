@@ -1,23 +1,48 @@
 @startuml
 title Song search - Activity diagram
 start
-:Receive search text;
-if (Null or blank after trimming?) then (Yes)
-    :Present validation error;
-    stop
+:Enter query and select All, Song title or Artist;
+if (Worker already reserved?) then (Yes)
+  :Ignore submission;
+  stop
 else (No)
-    :Trim search text;
+  :Reserve worker, clear old results and enter LOADING;
+  :Execute search on background worker;
 endif
-:Request matching songs from music data source;
-if (Search completes?) then (Yes)
-    :Create output data with query and songs;
-    :Present successful search;
-    note right
-      An empty list is also a successful result.
-      The presenter would display a no-results state.
-    end note
-else (No: SearchException)
-    :Present failed search message;
+if (Null or blank after trimming?) then (Yes)
+  :Prepare validation error;
+else (No)
+  :Trim search text;
+  :Request songs using selected search mode;
+  if (Search succeeds?) then (Yes)
+    :Prepare output data with query and songs;
+  else (No: SearchException)
+    :Prepare user-friendly search error;
+  endif
 endif
+:Queue presenter update on EDT;
+note right
+  Closing the picker or changing accounts
+  may reset the model while work is pending.
+end note
+if (Model still LOADING when update runs?) then (Yes)
+  if (Successful response?) then (Yes)
+    if (Songs found?) then (Yes)
+      :Set RESULTS;
+    else (No)
+      :Set EMPTY;
+    endif
+  else (No)
+    :Set ERROR;
+  endif
+  :Notify view and refresh results;
+else (No)
+  :Discard obsolete outcome;
+endif
+:Worker done callback releases reservation and refreshes controls;
+note right
+  Unexpected worker failure is handled in done():
+  report error if still LOADING, then release worker.
+end note
 stop
 @enduml

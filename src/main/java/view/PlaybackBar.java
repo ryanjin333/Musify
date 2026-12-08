@@ -81,6 +81,9 @@ final class PlaybackBar extends JPanel {
         previous.addActionListener(event -> select(current - 1));
         next.addActionListener(event -> select(current + 1));
         toggle.addActionListener(event -> {
+            if (!hasKnownDuration()) {
+                return;
+            }
             if (clock.isRunning()) {
                 clock.stop();
             }
@@ -120,21 +123,24 @@ final class PlaybackBar extends JPanel {
         if (index < 0 || index >= queue.size()) {
             return;
         }
+        clock.stop();
         current = index;
         final Song song = queue.get(current);
         title.setText(song.getTitle());
         artist.setText(song.getArtist());
         ((CardLayout) songDetails.getLayout()).show(songDetails, "song");
         refreshArtwork();
-        progress.setMaximum(song.getDurationSeconds());
+        progress.setMaximum(Math.max(1, song.getDurationSeconds()));
         progress.setValue(0);
-        duration.setText(SongRow.formatTime(song.getDurationSeconds()));
-        clock.start();
+        duration.setText(SongRow.formatDuration(song.getDurationSeconds()));
+        if (hasKnownDuration()) {
+            clock.start();
+        }
         updateControls();
     }
 
     private void advance() {
-        if (progress.getValueIsAdjusting()) {
+        if (!clock.isRunning() || !hasKnownDuration() || progress.getValueIsAdjusting()) {
             return;
         }
         progress.setValue(progress.getValue() + 1);
@@ -149,13 +155,23 @@ final class PlaybackBar extends JPanel {
         }
     }
 
+    private boolean hasKnownDuration() {
+        return current >= 0 && queue.get(current).getDurationSeconds() > 0;
+    }
+
     private void updateControls() {
         previous.setEnabled(current > 0);
         next.setEnabled(current >= 0 && current + 1 < queue.size());
-        toggle.setEnabled(current >= 0);
-        progress.setEnabled(current >= 0);
+        final boolean playable = hasKnownDuration();
+        toggle.setEnabled(playable);
+        progress.setEnabled(playable);
         toggle.setIcon(clock.isRunning() ? TransportIcon.PAUSE : TransportIcon.PLAY);
-        configure(toggle, clock.isRunning() ? "Pause demo" : "Play demo");
+        if (current >= 0 && !playable) {
+            configure(toggle, "Duration unavailable");
+        }
+        else {
+            configure(toggle, clock.isRunning() ? "Pause demo" : "Play demo");
+        }
     }
 
     private static JButton transportButton(TransportIcon icon) {
