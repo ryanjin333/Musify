@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <title>Musify YouTube player</title>
+  <title>Musify player</title>
   <style>
     html, body { width: 100%; height: 100%; margin: 0; background: #111; }
     iframe { width: 100%; height: 100%; border: 0; display: block; }
@@ -15,7 +15,10 @@
   const videoId = new URLSearchParams(location.search).get('video');
   let player;
   let ready = false;
+  let failed = false;
+  let ended = false;
   let error = '';
+  let bufferingSince = 0;
   function onYouTubeIframeAPIReady() {
     player = new YT.Player('player', {
       videoId,
@@ -23,30 +26,57 @@
         controls: 0, disablekb: 1, playsinline: 1, origin: location.origin
       },
       events: {
-        onReady: () => { ready = true; },
-        onError: event => {
-          error = [101, 150].includes(event.data)
-            ? 'Embedding is disabled for this video.'
-            : 'YouTube playback failed (' + event.data + ').';
+        onReady: () => {
+          ready = true;
+          play();
         },
-        onAutoplayBlocked: () => { error = 'Playback was blocked. Try pressing play on the video.'; }
+        onStateChange: event => {
+          if (event.data === YT.PlayerState.ENDED) ended = true;
+        },
+        onError: event => {
+          failed = true;
+          error = [101, 150].includes(event.data)
+            ? 'This video cannot play here.'
+            : 'Playback failed (' + event.data + ').';
+        },
+        onAutoplayBlocked: () => { error = 'Press Play to start.'; }
       }
     });
   }
   function snapshot() {
+    const state = ready ? player.getPlayerState() : -1;
+    if (state === 3) bufferingSince = bufferingSince || Date.now();
+    else bufferingSince = 0;
+    const stalled = bufferingSince > 0 && Date.now() - bufferingSince > 8000;
+    const justEnded = ended;
+    ended = false;
     return JSON.stringify({
-      ready, error,
+      ready, error, failed, ended: justEnded,
       position: ready ? player.getCurrentTime() : 0,
       duration: ready ? player.getDuration() : 0,
-      buffering: ready && player.getPlayerState() === 3,
-      playing: ready && [1, 3].includes(player.getPlayerState())
+      stalled,
+      buffering: state === 3,
+      playing: state === 1 || (state === 3 && !stalled)
     });
+  }
+  function play() {
+    if (!ready) return;
+    error = '';
+    player.playVideo();
   }
   function toggle() {
     if (!ready) return;
     error = '';
-    if ([1, 3].includes(player.getPlayerState())) player.pauseVideo();
-    else player.playVideo();
+    const state = player.getPlayerState();
+    if (state === 3 && bufferingSince && Date.now() - bufferingSince > 8000) {
+      const position = player.getCurrentTime();
+      bufferingSince = Date.now();
+      player.loadVideoById({videoId, startSeconds: position});
+    } else if (state === 1 || state === 3) {
+      player.pauseVideo();
+    } else {
+      play();
+    }
   }
   function seek(seconds) {
     if (ready) player.seekTo(seconds, true);

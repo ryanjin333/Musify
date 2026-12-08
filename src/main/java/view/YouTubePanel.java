@@ -7,13 +7,15 @@ import com.sun.net.httpserver.HttpServer;
 import entity.Song;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
-import java.awt.Desktop;
 import java.awt.Font;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
-import java.net.URI;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ExecutionException;
+import java.util.stream.Collectors;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
@@ -23,10 +25,8 @@ import javafx.scene.web.WebEngine;
 import javafx.scene.web.WebView;
 import javafx.util.Duration;
 import javax.swing.BorderFactory;
-import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import org.json.JSONObject;
@@ -35,10 +35,8 @@ final class YouTubePanel extends JPanel {
   private static final int LOAD_TIMEOUT_POLLS = 80;
   private final PlaybackBar player;
   private final RecordingLinks recordingLinks;
-  private SwingWorker<String, Void> lookup;
-  private final JTextField link = new JTextField();
-  private final JLabel status = label("Paste a YouTube link for the current song.",
-      12, Font.PLAIN, MUTED);
+  private SwingWorker<List<String>, Void> lookup;
+  private final JLabel status = label("", 12, Font.PLAIN, MUTED);
   private Session session;
 
   YouTubePanel(PlaybackBar player, RecordingLinks recordingLinks) {
@@ -47,56 +45,26 @@ final class YouTubePanel extends JPanel {
     this.recordingLinks = recordingLinks;
     setBackground(SURFACE);
     setBorder(BorderFactory.createEmptyBorder(10, 8, 8, 8));
-    final JPanel header = panel(new BorderLayout(0, 8), SURFACE);
-    header.add(label("YouTube", 14, Font.BOLD, TEXT), BorderLayout.NORTH);
-    final JPanel controls = panel(new BorderLayout(6, 0), SURFACE);
-    link.getAccessibleContext().setAccessibleName("YouTube video URL");
-    final JButton load = button("Load", SELECTED, TEXT);
-    load.addActionListener(event -> loadVideo());
-    link.addActionListener(event -> loadVideo());
-    controls.add(link, BorderLayout.CENTER);
-    controls.add(load, BorderLayout.EAST);
-    header.add(controls, BorderLayout.CENTER);
-    final JButton open = button("Open on YouTube", CANVAS, TEXT);
-    open.addActionListener(event -> openOnYouTube());
-    header.add(open, BorderLayout.SOUTH);
-    add(header, BorderLayout.NORTH);
     add(status, BorderLayout.SOUTH);
-  }
-
-  private void openOnYouTube() {
-    final String id = videoId(link.getText().trim());
-    if (id == null || !Desktop.isDesktopSupported()) {
-      status.setText("Enter a YouTube video link first.");
-      return;
-    }
-    try {
-      player.detachVideo();
-      Desktop.getDesktop().browse(URI.create("https://www.youtube.com/watch?v=" + id));
-    } catch (IOException | UnsupportedOperationException exception) {
-      status.setText("Could not open the browser.");
-    }
   }
 
   void findVideo() {
     cancelLookup();
-    link.setText("");
     final Song song = player.currentSong();
     if (song == null) {
       status.setText("Select a song first.");
       return;
     }
-    status.setText("Checking MusicBrainz for a video…");
-    lookup = new SwingWorker<String, Void>() {
+    player.prepareVideoPlayback();
+    status.setText("Finding video…");
+    lookup = new SwingWorker<List<String>, Void>() {
       @Override
-      protected String doInBackground() throws IOException {
-        for (String candidate : recordingLinks.lookup(song)) {
-          final String id = videoId(candidate);
-          if (id != null) {
-            return id;
-          }
-        }
-        return null;
+      protected List<String> doInBackground() throws IOException {
+        return recordingLinks.lookup(song).stream()
+            .map(candidate -> videoId(candidate))
+            .filter(Objects::nonNull)
+            .distinct()
+            .collect(Collectors.toList());
       }
 
       @Override
@@ -106,17 +74,16 @@ final class YouTubePanel extends JPanel {
         }
         lookup = null;
         try {
-          final String id = get();
-          if (id == null) {
-            status.setText("No linked video. Paste a YouTube link.");
+          final Iterator<String> videos = get().iterator();
+          if (!videos.hasNext()) {
+            status.setText("No video found for this song.");
           } else {
-            link.setText("https://www.youtube.com/watch?v=" + id);
-            loadVideo();
+            loadVideo(videos);
           }
         } catch (InterruptedException exception) {
           Thread.currentThread().interrupt();
         } catch (ExecutionException exception) {
-          status.setText("MusicBrainz unavailable. Paste a link.");
+          status.setText("Could not look up this song.");
         }
       }
     };
@@ -125,35 +92,26 @@ final class YouTubePanel extends JPanel {
 
   void cancelLookup() {
     if (lookup != null) {
-      final SwingWorker<String, Void> previous = lookup;
+      final SwingWorker<List<String>, Void> previous = lookup;
       lookup = null;
       previous.cancel(true);
     }
   }
 
-  private void loadVideo() {
-    if (player.currentSong() == null) {
-      status.setText("Select a song first.");
-      return;
-    }
-    final String id = videoId(link.getText().trim());
-    if (id == null) {
-      status.setText("Enter a YouTube video link.");
-      return;
-    }
+  private void loadVideo(Iterator<String> videos) {
     cancelLookup();
     player.detachVideo();
     try {
       final JFXPanel browser = new JFXPanel();
       final HttpServer server = servePlayer();
-      session = new Session(browser, server);
+      session = new Session(browser, server, videos);
       add(browser, BorderLayout.CENTER);
       browser.setPreferredSize(new Dimension(300, 200));
       revalidate();
       repaint();
-      status.setText("Loading YouTube…");
+      status.setText("Loading video…");
       player.attachVideo(session);
-      session.start(id);
+      session.start(videos.next());
     } catch (IOException | RuntimeException | LinkageError exception) {
       status.setText("The embedded browser could not start.");
     }
@@ -190,13 +148,15 @@ final class YouTubePanel extends JPanel {
   private final class Session implements PlaybackBar.Video {
     private final JFXPanel browser;
     private final HttpServer server;
+    private final Iterator<String> alternatives;
     private WebEngine engine;
     private Timeline polling;
     private int loadingPolls;
 
-    Session(JFXPanel browser, HttpServer server) {
+    Session(JFXPanel browser, HttpServer server, Iterator<String> alternatives) {
       this.browser = browser;
       this.server = server;
+      this.alternatives = alternatives;
     }
 
     void start(String id) {
@@ -225,12 +185,12 @@ final class YouTubePanel extends JPanel {
           // The embed may still be loading.
         }
       }
-      if (state != null && state.optBoolean("ready")) {
-        publish(state);
-      } else if (state != null && !state.optString("error").isEmpty()) {
+      if (state != null && state.optBoolean("failed")) {
         fail(state.optString("error"));
+      } else if (state != null && state.optBoolean("ready")) {
+        publish(state);
       } else if (++loadingPolls >= LOAD_TIMEOUT_POLLS) {
-        fail("YouTube did not load in the embedded browser.");
+        fail("The video did not load.");
       }
     }
 
@@ -238,10 +198,18 @@ final class YouTubePanel extends JPanel {
       SwingUtilities.invokeLater(() -> {
         if (session == this) {
           final String error = state.optString("error");
-          status.setText(error.isEmpty() && state.optBoolean("buffering")
-              ? "Buffering…" : error);
+          if (!error.isEmpty()) {
+            status.setText(error);
+          } else if (state.optBoolean("stalled")) {
+            status.setText("Playback stalled. Press Play to retry.");
+          } else {
+            status.setText(state.optBoolean("buffering") ? "Buffering…" : "");
+          }
           player.updateVideoPosition(this, state.optInt("position"), state.optInt("duration"),
               state.optBoolean("playing"));
+          if (state.optBoolean("ended")) {
+            player.videoEnded(this);
+          }
         }
       });
     }
@@ -250,8 +218,12 @@ final class YouTubePanel extends JPanel {
       polling.stop();
       SwingUtilities.invokeLater(() -> {
         if (session == this) {
-          player.detachVideo();
-          status.setText(message);
+          if (alternatives.hasNext()) {
+            loadVideo(alternatives);
+          } else {
+            player.detachVideo();
+            status.setText(message);
+          }
         }
       });
     }
@@ -282,7 +254,7 @@ final class YouTubePanel extends JPanel {
       remove(browser);
       revalidate();
       repaint();
-      status.setText("Paste a YouTube link for the current song.");
+      status.setText("");
       Platform.runLater(() -> {
         if (polling != null) {
           polling.stop();

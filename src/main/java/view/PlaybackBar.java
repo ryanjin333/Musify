@@ -37,6 +37,7 @@ final class PlaybackBar extends JPanel {
   private Video video;
   private boolean updatingVideoPosition;
   private boolean videoReady;
+  private boolean videoRequested;
   private boolean videoPlaying;
 
   interface Video {
@@ -162,6 +163,7 @@ final class PlaybackBar extends JPanel {
     navigation.clear();
     shuffleEnabled = false;
     current = -1;
+    videoRequested = false;
     firePropertyChange("currentSong", null, null);
     progress.setMaximum(1);
     progress.setValue(0);
@@ -175,12 +177,18 @@ final class PlaybackBar extends JPanel {
     return current < 0 ? null : queue.get(current);
   }
 
-  void attachVideo(Video source) {
-    detachVideo();
+  void prepareVideoPlayback() {
+    videoRequested = true;
     clock.stop();
     progress.setValue(0);
     progress.setMaximum(1);
     duration.setText("—");
+    updateControls();
+  }
+
+  void attachVideo(Video source) {
+    detachVideo();
+    prepareVideoPlayback();
     video = source;
     updateControls();
   }
@@ -202,6 +210,12 @@ final class PlaybackBar extends JPanel {
       }
     }
     updateControls();
+  }
+
+  void videoEnded(Video source) {
+    if (video == source) {
+      select(navigation.automaticNext());
+    }
   }
 
   void detachVideo() {
@@ -231,6 +245,7 @@ final class PlaybackBar extends JPanel {
     detachVideo();
     clock.stop();
     current = index;
+    videoRequested = false;
     final Song song = queue.get(current);
     title.setText(song.getTitle());
     artist.setText(song.getArtist());
@@ -285,7 +300,14 @@ final class PlaybackBar extends JPanel {
       toggle.setEnabled(videoReady);
       progress.setEnabled(videoReady && progress.getMaximum() > 1);
       toggle.setIcon(videoPlaying ? TransportIcon.PAUSE : TransportIcon.PLAY);
-      configure(toggle, videoPlaying ? "Pause YouTube" : "Play YouTube");
+      configure(toggle, videoPlaying ? "Pause" : "Play");
+      return;
+    }
+    if (videoRequested) {
+      toggle.setEnabled(false);
+      progress.setEnabled(false);
+      toggle.setIcon(TransportIcon.PLAY);
+      configure(toggle, "Playback unavailable");
       return;
     }
     final boolean playable = hasKnownDuration();

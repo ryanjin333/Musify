@@ -234,20 +234,6 @@ public class PlaylistView extends JPanel {
     addSong.setFont(addSong.getFont().deriveFont(Font.PLAIN, 12f));
     addSong.setBorder(BorderFactory.createEmptyBorder(5, 9, 5, 9));
     songActions.add(addSong);
-    final JButton showVideo = button("YouTube", SELECTED, TEXT);
-    showVideo.setBorder(BorderFactory.createEmptyBorder(5, 9, 5, 9));
-    showVideo.addActionListener(event -> {
-      if (rightPanel.isVisible() && youtube.isVisible()) {
-        return;
-      }
-      showPicker(false);
-      rightCards.show(rightPanel, "video");
-      rightPanel.setVisible(true);
-      youtube.findVideo();
-      library.revalidate();
-      library.repaint();
-    });
-    songActions.add(showVideo);
     shuffle.setFont(shuffle.getFont().deriveFont(Font.PLAIN, 12f));
     shuffle.setBorder(BorderFactory.createEmptyBorder(5, 9, 5, 9));
     shuffle.setToolTipText("Toggle randomized playback without changing playlist order");
@@ -491,6 +477,11 @@ public class PlaylistView extends JPanel {
   private void playTrack(int index) {
     final Entry selected = playlistList.getSelectedValue();
     if (selected != null && index >= 0 && index < tracks.size()) {
+      showPicker(false);
+      rightCards.show(rightPanel, "video");
+      rightPanel.setVisible(true);
+      library.revalidate();
+      library.repaint();
       playingPlaylistId = selected.getId();
       player.play(Collections.list(tracks.elements()), index,
           shuffledPlaylists.contains(playingPlaylistId));

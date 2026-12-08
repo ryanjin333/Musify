@@ -81,10 +81,10 @@ public final class SampleSongs {
       "sample:her-way", "Ih2MS-j-xNg",
       "sample:nights", "Fx3b85eDQvw",
       "sample:entropy", "CLx631jSEug",
-      "sample:vampire", "WIGilAUVeq0",
+      "sample:vampire", "VjyL1Re1_iI",
       "sample:favorite-mistake", "ujM1xqfdXpU",
       "sample:understand", "xI_FMutRZX8",
-      "sample:earfquake", "HmAsUQEFYGI");
+      "sample:earfquake", "ye3Rhb9ddWk");
 
   static String youtubeVideo(String songId) {
     return YOUTUBE_VIDEOS.get(songId);
