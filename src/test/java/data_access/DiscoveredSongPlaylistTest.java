@@ -9,10 +9,8 @@ import entity.Playlist;
 import entity.Song;
 import interface_adapter.playlist.PlaylistPresenter;
 import interface_adapter.playlist.PlaylistViewModel;
-import interface_adapter.shuffle.ShufflePresenter;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Random;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -43,9 +41,9 @@ class DiscoveredSongPlaylistTest {
     playlists.addSong(OWNER, selected, discovered);
     assertNull(model.getError());
 
-    final ShuffleInteractor shuffle = new ShuffleInteractor(storage,
-        new ShufflePresenter(presenter), new Random(4096));
-    shuffle.execute(OWNER, selected);
+    final ShuffleInteractor shuffle = new ShuffleInteractor();
+    shuffle.start(2, 0, true);
+    assertEquals(1, shuffle.next());
     assertNull(model.getError());
     assertEquals(selected, model.getSelectedId());
 
@@ -54,9 +52,9 @@ class DiscoveredSongPlaylistTest {
         .filter(playlist -> playlist.getId().equals(selected)).findFirst()
         .orElseThrow(() -> new AssertionError("Missing saved playlist")).getTracks();
     assertEquals(2, restored.size());
-    assertEquals(ID, restored.get(0).getId());
-    assertEquals(sample.getId(), restored.get(1).getId());
-    final Song saved = restored.get(0);
+    assertEquals(sample.getId(), restored.get(0).getId());
+    assertEquals(ID, restored.get(1).getId());
+    final Song saved = restored.get(1);
     assertEquals("Discovered song", saved.getTitle());
     assertEquals("Unknown artist", saved.getArtist());
     assertEquals("Unknown album", saved.getAlbum());

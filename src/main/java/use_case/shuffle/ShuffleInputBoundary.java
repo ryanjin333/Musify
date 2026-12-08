@@ -1,17 +1,24 @@
 package use_case.shuffle;
 
-import java.util.UUID;
-
-/**
- * Input boundary for the playlist randomization use case.
- */
+/** Controls the navigation order of a temporary playback queue. */
 public interface ShuffleInputBoundary {
+  void start(int size, int current, boolean enabled);
 
-    /**
-     * Randomizes song order in the selected playlist.
-     *
-     * @param username the owner of the playlist
-     * @param playlistId the unique identifier of the playlist
-     */
-    void execute(String username, UUID playlistId);
+  void setEnabled(boolean enabled);
+
+  RepeatMode getRepeatMode();
+
+  void cycleRepeat();
+
+  int automaticNext();
+
+  boolean hasNext();
+
+  boolean hasPrevious();
+
+  int next();
+
+  int previous();
+
+  void clear();
 }

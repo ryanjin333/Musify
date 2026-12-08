@@ -27,7 +27,6 @@ import interface_adapter.search.SearchController;
 import interface_adapter.search.SearchPresenter;
 import interface_adapter.search.SearchViewModel;
 import interface_adapter.shuffle.ShuffleController;
-import interface_adapter.shuffle.ShufflePresenter;
 import interface_adapter.signup.SignupController;
 import interface_adapter.signup.SignupPresenter;
 import interface_adapter.signup.SignupViewModel;
@@ -120,10 +119,7 @@ public class AppBuilder {
         playlistDataAccessObject, playlistPresenter);
     final PlaylistController playlistController = new PlaylistController(playlistInteractor);
 
-    final ShufflePresenter shufflePresenter = new ShufflePresenter(playlistPresenter);
-    final ShuffleInteractor shuffleInteractor = new ShuffleInteractor(
-        playlistDataAccessObject, shufflePresenter);
-    final ShuffleController shuffleController = new ShuffleController(shuffleInteractor);
+    final ShuffleController shuffleController = new ShuffleController(new ShuffleInteractor());
 
     final MusicBrainzClient musicClient = new MusicBrainzClient();
     final SearchViewModel searchViewModel = new SearchViewModel();
