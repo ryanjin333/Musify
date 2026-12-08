@@ -1,0 +1,151 @@
+package data_access;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import entity.Song;
+import java.net.URI;
+import java.util.List;
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Protocol;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.jupiter.api.Test;
+import use_case.search.SearchDataAccessInterface;
+import use_case.search.SearchException;
+
+/** Tests recording conversion and query construction with controlled HTTP responses. */
+class MusicBrainzSearchDataAccessObjectTest {
+  private static final String FIRST_ID = "11111111-1111-4111-8111-111111111111";
+  private static final String SECOND_ID = "22222222-2222-4222-8222-222222222222";
+  private static final String RELEASE_ID = "33333333-3333-4333-8333-333333333333";
+
+  @Test
+  void convertsRecordingToSong() throws SearchException {
+    final JSONObject firstCredit = new JSONObject().put("name", "Artist A")
+        .put("joinphrase", " feat. ");
+    final JSONObject secondCredit = new JSONObject()
+        .put("artist", new JSONObject().put("name", "Artist B"));
+    final JSONObject release = new JSONObject().put("id", RELEASE_ID).put("title", "Album");
+    final JSONObject recording = recording(FIRST_ID, "Song")
+        .put("length", 184500)
+        .put("artist-credit", new JSONArray().put(firstCredit).put(secondCredit))
+        .put("releases", new JSONArray().put(release));
+
+    final List<Song> songs = daoReturning(new JSONArray().put(recording)).searchSongs("Song");
+    assertEquals(1, songs.size());
+    final Song song = songs.get(0);
+    assertEquals("musicbrainz:" + FIRST_ID, song.getId());
+    assertEquals("Song", song.getTitle());
+    assertEquals("Artist A feat. Artist B", song.getArtist());
+    assertEquals("Album", song.getAlbum());
+    assertEquals(184, song.getDurationSeconds());
+    assertEquals(URI.create("https://coverartarchive.org/release/" + RELEASE_ID + "/front-250"),
+        song.getArtwork());
+  }
+
+  @Test
+  void handlesMissingOptionalMetadata() throws SearchException {
+    final JSONObject recording = recording(FIRST_ID, "Song").put("length", JSONObject.NULL);
+    final Song song = daoReturning(new JSONArray().put(recording)).searchSongs("Song").get(0);
+    assertEquals("Unknown artist", song.getArtist());
+    assertEquals("Unknown album", song.getAlbum());
+    assertEquals(0, song.getDurationSeconds());
+    assertNull(song.getArtwork());
+  }
+
+  @Test
+  void keepsReleaseTitleWhenArtworkIdIsInvalid() throws SearchException {
+    final JSONObject release = new JSONObject().put("id", "invalid/id").put("title", "Album");
+    final JSONObject recording = recording(FIRST_ID, "Song").put("length", -1)
+        .put("releases", new JSONArray().put(release));
+    final Song song = daoReturning(new JSONArray().put(recording)).searchSongs("Song").get(0);
+    assertEquals("Album", song.getAlbum());
+    assertEquals(0, song.getDurationSeconds());
+    assertNull(song.getArtwork());
+  }
+
+  @Test
+  void skipsInvalidAndDuplicateRecordingsInSourceOrder() throws SearchException {
+    final JSONArray recordings = new JSONArray()
+        .put(JSONObject.NULL)
+        .put(new JSONObject().put("title", "Missing ID"))
+        .put(recording(FIRST_ID, "First"))
+        .put(recording(FIRST_ID, "Duplicate"))
+        .put(recording(SECOND_ID, "Second"));
+    final List<Song> songs = daoReturning(recordings).searchSongs("Artist");
+    assertEquals(2, songs.size());
+    assertEquals("First", songs.get(0).getTitle());
+    assertEquals("Second", songs.get(1).getTitle());
+  }
+
+  @Test
+  void returnsEmptyListForNoMatches() throws SearchException {
+    assertTrue(daoReturning(new JSONArray()).searchSongs("No matches").isEmpty());
+  }
+
+  @Test
+  void reportsCompletelyInvalidRecordingResults() {
+    final SearchDataAccessInterface dao = daoReturning(new JSONArray().put(new JSONObject()));
+    assertThrows(SearchException.class, () -> dao.searchSongs("Song"));
+  }
+
+  @Test
+  void reportsMissingRecordingsArray() {
+    final SearchDataAccessInterface dao = daoReturning(200, "{}");
+    assertThrows(SearchException.class, () -> dao.searchSongs("Song"));
+  }
+
+  @Test
+  void reportsHttpFailure() {
+    final SearchDataAccessInterface dao = daoReturning(503, "Unavailable");
+    assertThrows(SearchException.class, () -> dao.searchSongs("Song"));
+  }
+
+  @Test
+  void quotesSearchTextForBothFields() throws SearchException {
+    final String query = "A \"B\" \\ C + D";
+    final String phrase = "\"A \\\"B\\\" \\\\ C + D\"";
+    final OkHttpClient httpClient = new OkHttpClient.Builder()
+        .addInterceptor(chain -> {
+          assertEquals("recording:" + phrase + " OR artist:" + phrase,
+              chain.request().url().queryParameter("query"));
+          return new Response.Builder()
+              .request(chain.request())
+              .protocol(Protocol.HTTP_1_1)
+              .code(200)
+              .message("OK")
+              .body(ResponseBody.create("{\"recordings\":[]}", MediaType.get("application/json")))
+              .build();
+        }).build();
+    final SearchDataAccessInterface dao =
+        new MusicBrainzSearchDataAccessObject(new MusicBrainzClient(httpClient));
+    assertTrue(dao.searchSongs(query).isEmpty());
+  }
+
+  private JSONObject recording(String id, String title) {
+    return new JSONObject().put("id", id).put("title", title);
+  }
+
+  private SearchDataAccessInterface daoReturning(JSONArray recordings) {
+    return daoReturning(200, new JSONObject().put("recordings", recordings).toString());
+  }
+
+  private SearchDataAccessInterface daoReturning(int status, String body) {
+    final OkHttpClient httpClient = new OkHttpClient.Builder()
+        .addInterceptor(chain -> new Response.Builder()
+            .request(chain.request())
+            .protocol(Protocol.HTTP_1_1)
+            .code(status)
+            .message("Test response")
+            .body(ResponseBody.create(body, MediaType.get("application/json")))
+            .build())
+        .build();
+    return new MusicBrainzSearchDataAccessObject(new MusicBrainzClient(httpClient));
+  }
+}
