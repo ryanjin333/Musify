@@ -4,48 +4,44 @@ import static view.LibraryStyle.*;
 
 import entity.Song;
 import java.awt.*;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import use_case.suggestion.SuggestedSongsInteractor;
 
-final class SampleSongPicker extends JPanel {
+final class SuggestedSongPicker extends JPanel {
   private final DefaultListModel<Song> results = new DefaultListModel<>();
   private final JList<Song> songs = new JList<>(results);
-  private final JTextField query = new JTextField() {
-    @Override
-    protected void paintComponent(Graphics graphics) {
-      fillRounded(graphics, getWidth(), getHeight(), CANVAS);
-      super.paintComponent(graphics);
-    }
-  };
+  private final JTextField query = searchField("Search suggested songs");
+  private final JLabel status = label("", 12, Font.PLAIN, MUTED);
+  private final SuggestedSongsInteractor interactor;
+  private List<Song> catalog = Collections.emptyList();
+  private List<Song> playlistTracks = Collections.emptyList();
+  private List<String> trackIds = Collections.emptyList();
+  private UUID playlistId;
+  private long revision;
+  private SwingWorker<SuggestedSongsInteractor.Result, Void> worker;
 
-  SampleSongPicker(List<Song> catalog, CoverArtwork artwork, Consumer<Song> addSong,
-      Runnable close) {
+  SuggestedSongPicker(SuggestedSongsInteractor interactor, CoverArtwork artwork,
+      Consumer<Song> addSong) {
     super(new BorderLayout(0, 12));
+    this.interactor = interactor;
     setOpaque(false);
     setBorder(BorderFactory.createEmptyBorder(16, 14, 14, 14));
-    query.setOpaque(false);
-    query.setPreferredSize(new Dimension(0, 30));
-    query.setFont(query.getFont().deriveFont(13f));
-    query.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
-    query.getAccessibleContext().setAccessibleName("Search suggested songs");
 
     final JPanel header = new JPanel(new BorderLayout(0, 8));
     header.setOpaque(false);
-    final JPanel heading = new JPanel(new BorderLayout());
-    heading.setOpaque(false);
-    heading.add(label("Suggested songs", 14, Font.BOLD, TEXT), BorderLayout.CENTER);
-    final JButton dismiss = button("×", SELECTED, TEXT);
-    dismiss.setPreferredSize(new Dimension(24, 24));
-    dismiss.setBorder(BorderFactory.createEmptyBorder());
-    dismiss.getAccessibleContext().setAccessibleName("Close suggested songs");
-    dismiss.addActionListener(event -> close.run());
-    heading.add(dismiss, BorderLayout.EAST);
-    header.add(heading, BorderLayout.NORTH);
+    header.add(label("Suggested songs", 14, Font.BOLD, TEXT), BorderLayout.NORTH);
     header.add(query, BorderLayout.CENTER);
+    header.add(status, BorderLayout.SOUTH);
     add(header, BorderLayout.NORTH);
 
     songs.setBackground(SURFACE);
@@ -63,20 +59,85 @@ final class SampleSongPicker extends JPanel {
     query.getDocument().addDocumentListener(new DocumentListener() {
       @Override
       public void insertUpdate(DocumentEvent event) {
-        filter(catalog);
+        filter();
       }
 
       @Override
       public void removeUpdate(DocumentEvent event) {
-        filter(catalog);
+        filter();
       }
 
       @Override
       public void changedUpdate(DocumentEvent event) {
-        filter(catalog);
+        filter();
       }
     });
-    filter(catalog);
+  }
+
+  void showPlaylist(UUID id, List<Song> tracks) {
+    final List<String> ids = tracks.stream().map(Song::getId).sorted()
+        .collect(Collectors.toList());
+    if (id.equals(playlistId) && ids.equals(trackIds)) {
+      return;
+    }
+    if (!id.equals(playlistId)) {
+      query.setText("");
+    }
+    playlistId = id;
+    playlistTracks = new ArrayList<>(tracks);
+    trackIds = ids;
+    revision++;
+    catalog = Collections.emptyList();
+    filter();
+    status.setText("Loading suggestions…");
+    loadIfIdle();
+  }
+
+  void clear() {
+    playlistId = null;
+    playlistTracks = Collections.emptyList();
+    trackIds = Collections.emptyList();
+    revision++;
+    catalog = Collections.emptyList();
+    query.setText("");
+    filter();
+    status.setText("");
+  }
+
+  private void loadIfIdle() {
+    if (worker != null || playlistId == null) {
+      return;
+    }
+    final long requestedRevision = revision;
+    final List<Song> tracks = playlistTracks;
+    worker = new SwingWorker<SuggestedSongsInteractor.Result, Void>() {
+      @Override
+      protected SuggestedSongsInteractor.Result doInBackground() {
+        return interactor.suggest(tracks);
+      }
+
+      @Override
+      protected void done() {
+        worker = null;
+        if (requestedRevision != revision) {
+          loadIfIdle();
+          return;
+        }
+        try {
+          final SuggestedSongsInteractor.Result result = get();
+          catalog = result.getSongs();
+          status.setText(catalog.isEmpty() ? "Suggestions unavailable."
+              : result.isRelated() ? "Based on this playlist" : "Popular this quarter");
+          filter();
+        } catch (InterruptedException exception) {
+          Thread.currentThread().interrupt();
+          status.setText("Suggestions unavailable.");
+        } catch (ExecutionException exception) {
+          status.setText("Suggestions unavailable.");
+        }
+      }
+    };
+    worker.execute();
   }
 
   @Override
@@ -85,7 +146,7 @@ final class SampleSongPicker extends JPanel {
     super.paintComponent(graphics);
   }
 
-  private void filter(List<Song> catalog) {
+  private void filter() {
     final String text = query.getText().trim().toLowerCase(Locale.ROOT);
     results.clear();
     for (Song song : catalog) {

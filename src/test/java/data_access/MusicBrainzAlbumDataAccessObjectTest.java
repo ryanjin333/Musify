@@ -7,7 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import entity.Album;
 import entity.Song;
 import java.net.URI;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import okhttp3.MediaType;
@@ -35,7 +38,7 @@ class MusicBrainzAlbumDataAccessObjectTest {
     final MusicBrainzAlbumDataAccessObject dao = returning(200, response.toString(), request -> {
       assertEquals("musicbrainz.org", request.url().host());
       assertEquals("/ws/2/release", request.url().encodedPath());
-      assertEquals("release:\"A \\\"B\\\" \\\\ C\" AND primarytype:album",
+      assertEquals("release:\"A \\\"B\\\" \\\\ C\" AND primarytype:album AND artist:\"Artist\"",
           request.url().queryParameter("query"));
       assertEquals("json", request.url().queryParameter("fmt"));
       assertEquals("20", request.url().queryParameter("limit"));
@@ -43,7 +46,7 @@ class MusicBrainzAlbumDataAccessObjectTest {
       assertEquals("Musify/1.0 (https://github.com/ryanjin333/Musify)",
           request.header("User-Agent"));
     });
-    assertEquals(1, dao.searchAlbums("A \"B\" \\ C").size());
+    assertEquals(1, dao.searchAlbums("A \"B\" \\ C", "Artist").size());
   }
 
   @Test
@@ -62,7 +65,7 @@ class MusicBrainzAlbumDataAccessObjectTest {
         .put("date", JSONObject.NULL);
     final JSONArray entries = new JSONArray().put(JSONObject.NULL)
         .put(release("invalid", "Invalid")).put(first).put(first).put(second);
-    final List<Album> albums = returning(releases(entries)).searchAlbums("Album");
+    final List<Album> albums = returning(releases(entries)).searchAlbums("Album", "Artist");
     assertEquals(2, albums.size());
     assertEquals(RELEASE, albums.get(0).getId());
     assertEquals("Album", albums.get(0).getTitle());
@@ -80,7 +83,7 @@ class MusicBrainzAlbumDataAccessObjectTest {
     final JSONArray entries = new JSONArray()
         .put(release(RELEASE, "First").put("country", 123))
         .put(release(EDITION, "Second"));
-    final List<Album> albums = returning(releases(entries)).searchAlbums("Album");
+    final List<Album> albums = returning(releases(entries)).searchAlbums("Album", "Artist");
     assertEquals("", albums.get(0).getCountry());
     assertEquals("", albums.get(1).getCountry());
     assertEquals("Unknown artist", albums.get(1).getArtist());
@@ -88,11 +91,41 @@ class MusicBrainzAlbumDataAccessObjectTest {
 
   @Test
   void distinguishesEmptySearchFromInvalidResults() throws AlbumDiscoveryException {
-    assertTrue(returning(releases(new JSONArray())).searchAlbums("No matches").isEmpty());
+    assertTrue(returning(releases(new JSONArray())).searchAlbums("No matches", "Artist").isEmpty());
     assertThrows(AlbumDiscoveryException.class, () ->
-        returning(releases(new JSONArray().put(new JSONObject()))).searchAlbums("Album"));
+        returning(releases(new JSONArray().put(new JSONObject()))).searchAlbums("Album", "Artist"));
     assertThrows(AlbumDiscoveryException.class, () ->
         returning(new JSONObject()).searchAlbums("Album"));
+  }
+
+  @Test
+  void ranksExactTitleMatchesByQuarterlyListensWithoutAnArtist() throws AlbumDiscoveryException {
+    final JSONObject dylan = release(RELEASE, "Blonde on Blonde")
+        .put("artist-credit", credits("Bob Dylan"))
+        .put("releases", new JSONArray().put(release(RELEASE, "Blonde on Blonde")));
+    final JSONObject other = release(EDITION, "Blonde")
+        .put("artist-credit", credits("Another artist"))
+        .put("releases", new JSONArray().put(release(EDITION, "Blonde")));
+    final JSONObject ocean = release(FIRST, "Blonde")
+        .put("artist-credit", credits("Frank Ocean"))
+        .put("releases", new JSONArray()
+            .put(release(FIRST, "Blond").put("status", "Official"))
+            .put(release(SECOND, "Blonde").put("status", "Official")));
+    final JSONObject body = new JSONObject().put("release-groups",
+        new JSONArray().put(dylan).put(other).put(ocean));
+    final Map<String, Long> listens = new HashMap<>();
+    listens.put(RELEASE, 50_000L);
+    listens.put(FIRST, 31_000L);
+    final MusicBrainzAlbumDataAccessObject dao = returning(200, body.toString(), request -> {
+      assertEquals("/ws/2/release-group", request.url().encodedPath());
+      assertEquals("releasegroup:\"Blonde\" AND primarytype:album",
+          request.url().queryParameter("query"));
+    }, listens);
+    final List<Album> albums = dao.searchAlbums("Blonde");
+    assertEquals("Frank Ocean", albums.get(0).getArtist());
+    assertEquals(SECOND, albums.get(0).getId());
+    assertEquals("Another artist", albums.get(1).getArtist());
+    assertEquals("Bob Dylan", albums.get(2).getArtist());
   }
 
   @Test
@@ -228,12 +261,17 @@ class MusicBrainzAlbumDataAccessObjectTest {
 
   private MusicBrainzAlbumDataAccessObject returning(int status, String body,
       Consumer<Request> inspect) {
+    return returning(status, body, inspect, Collections.emptyMap());
+  }
+
+  private MusicBrainzAlbumDataAccessObject returning(int status, String body,
+      Consumer<Request> inspect, Map<String, Long> listens) {
     final OkHttpClient http = new OkHttpClient.Builder().addInterceptor(chain -> {
       inspect.accept(chain.request());
       return new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
           .code(status).message("Test response")
           .body(ResponseBody.create(body, MediaType.get("application/json"))).build();
     }).build();
-    return new MusicBrainzAlbumDataAccessObject(new MusicBrainzClient(http));
+    return new MusicBrainzAlbumDataAccessObject(new MusicBrainzClient(http), () -> listens);
   }
 }

@@ -7,7 +7,6 @@ import interface_adapter.album.AlbumViewModel;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Component;
-import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridLayout;
 import java.awt.Rectangle;
@@ -32,13 +31,11 @@ import javax.swing.SwingWorker;
 final class AlbumSearchPanel extends JPanel {
   private final AlbumController controller;
   private final AlbumViewModel model;
-  private final JTextField title = field("Album title");
-  private final JTextField artist = field("Artist (optional)");
-  private final JButton search = button("Search");
+  private final JTextField title = LibraryStyle.searchField("Album title");
   private final JButton back = button("Back to albums");
   private final JButton open = button("View tracks");
   private final JButton add = button("Add to playlist");
-  private final JTextArea message = new JTextArea(3, 1);
+  private final JTextArea message = new JTextArea(2, 1);
   private final DefaultListModel<Album> albums = new DefaultListModel<>();
   private final DefaultListModel<Song> tracks = new DefaultListModel<>();
   private final JList<Album> albumList = new JList<>(albums);
@@ -47,17 +44,18 @@ final class AlbumSearchPanel extends JPanel {
   private final JPanel cards = new JPanel(layout);
   private final CardLayout actionLayout = new CardLayout();
   private final JPanel actions = new JPanel(actionLayout);
+  private final LiveSearch liveSearch;
   private SwingWorker<Void, Void> worker;
 
   AlbumSearchPanel(AlbumController controller, AlbumViewModel model, CoverArtwork artwork,
-      Consumer<Song> addSong, Runnable close) {
+      Consumer<Song> addSong) {
     super(new BorderLayout(0, 10));
     this.controller = controller;
     this.model = model;
     setOpaque(false);
-    setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-    add(header(close), BorderLayout.NORTH);
-    configureList(albumList, 66, new AlbumRow(artwork), "Album editions");
+    setBorder(BorderFactory.createEmptyBorder(16, 14, 14, 14));
+    add(header(), BorderLayout.NORTH);
+    configureList(albumList, 56, new AlbumRow(artwork), "Album editions");
     configureList(trackList, 52, new TrackRow(), "Album tracks");
     cards.add(new LibraryScrollPane(albumList), "albums");
     cards.add(new LibraryScrollPane(trackList), "tracks");
@@ -65,9 +63,7 @@ final class AlbumSearchPanel extends JPanel {
     actions.add(open, "albums");
     actions.add(add, "tracks");
     add(actions, BorderLayout.SOUTH);
-    search.addActionListener(event -> submitSearch());
-    title.addActionListener(event -> submitSearch());
-    artist.addActionListener(event -> submitSearch());
+    liveSearch = new LiveSearch(title, model::reset, this::isBusy, this::submitSearch);
     open.addActionListener(event -> openSelected());
     albumList.addMouseListener(new MouseAdapter() {
       @Override
@@ -90,28 +86,14 @@ final class AlbumSearchPanel extends JPanel {
     refresh();
   }
 
-  private JPanel header(Runnable close) {
+  private JPanel header() {
     final JPanel header = new JPanel(new BorderLayout(0, 8));
     header.setOpaque(false);
-    final JPanel heading = new JPanel(new BorderLayout());
-    heading.setOpaque(false);
-    heading.add(LibraryStyle.label("Search albums", 14, Font.BOLD, LibraryStyle.TEXT),
-        BorderLayout.CENTER);
-    final JButton dismiss = button("×");
-    dismiss.getAccessibleContext().setAccessibleName("Close album search");
-    dismiss.addActionListener(event -> close.run());
-    heading.add(dismiss, BorderLayout.EAST);
-    header.add(heading, BorderLayout.NORTH);
-    final JPanel fields = new JPanel(new GridLayout(5, 1, 0, 3));
-    fields.setOpaque(false);
-    fields.add(LibraryStyle.label("Album title", 12, Font.PLAIN, LibraryStyle.MUTED));
-    fields.add(title);
-    fields.add(LibraryStyle.label("Artist (optional)", 12, Font.PLAIN, LibraryStyle.MUTED));
-    fields.add(artist);
-    fields.add(search);
+    header.add(LibraryStyle.label("Search albums", 14, Font.BOLD, LibraryStyle.TEXT),
+        BorderLayout.NORTH);
     final JPanel input = new JPanel(new BorderLayout(0, 5));
     input.setOpaque(false);
-    input.add(fields, BorderLayout.CENTER);
+    input.add(title, BorderLayout.CENTER);
     input.add(back, BorderLayout.SOUTH);
     header.add(input, BorderLayout.CENTER);
     message.setEditable(false);
@@ -123,22 +105,6 @@ final class AlbumSearchPanel extends JPanel {
     message.setFont(title.getFont().deriveFont(12f));
     header.add(message, BorderLayout.SOUTH);
     return header;
-  }
-
-  private static JTextField field(String name) {
-    final JTextField field = new JTextField();
-    field.setPreferredSize(new Dimension(0, 30));
-    field.setOpaque(true);
-    field.setBackground(LibraryStyle.SELECTED);
-    field.setForeground(LibraryStyle.TEXT);
-    field.setCaretColor(LibraryStyle.TEXT);
-    field.setSelectionColor(LibraryStyle.MUTED);
-    field.setSelectedTextColor(LibraryStyle.CANVAS);
-    field.setBorder(BorderFactory.createCompoundBorder(
-        BorderFactory.createLineBorder(LibraryStyle.MUTED, 1, true),
-        BorderFactory.createEmptyBorder(4, 8, 4, 8)));
-    field.getAccessibleContext().setAccessibleName(name);
-    return field;
   }
 
   private static JButton button(String text) {
@@ -155,11 +121,8 @@ final class AlbumSearchPanel extends JPanel {
   }
 
   private void submitSearch() {
-    if (!isBusy()) {
-      final String query = title.getText();
-      final String filter = artist.getText();
-      start(model::beginSearch, () -> controller.search(query, filter));
-    }
+    final String query = title.getText();
+    start(model::beginSearch, () -> controller.search(query, ""));
   }
 
   private void openAt(MouseEvent event) {
@@ -209,6 +172,7 @@ final class AlbumSearchPanel extends JPanel {
     } finally {
       worker = null;
       updateControls();
+      liveSearch.runIfReady();
     }
   }
 
@@ -218,7 +182,7 @@ final class AlbumSearchPanel extends JPanel {
 
   void resetSearch() {
     title.setText("");
-    artist.setText("");
+    liveSearch.cancel();
     model.reset();
   }
 
@@ -239,9 +203,6 @@ final class AlbumSearchPanel extends JPanel {
 
   private void updateControls() {
     final boolean busy = isBusy();
-    title.setEnabled(!busy);
-    artist.setEnabled(!busy);
-    search.setEnabled(!busy);
     back.setVisible(isTrackPage());
     open.setEnabled(!busy && model.getStatus() == AlbumViewModel.Status.ALBUMS
         && albumList.getSelectedValue() != null);
@@ -252,8 +213,8 @@ final class AlbumSearchPanel extends JPanel {
         message.setText("Searching MusicBrainz albums...");
         break;
       case ALBUMS:
-        message.setText(busy ? "Waiting for the previous request to finish."
-            : albums.isEmpty() ? "No albums found." : albums.size() + " album editions found.");
+        message.setText(albums.isEmpty() ? "No albums found."
+            : albums.size() == 1 ? "1 album found." : albums.size() + " albums found.");
         break;
       case LOADING_TRACKS:
         message.setText("Loading tracks for " + model.getSelected().getTitle() + "...");
@@ -262,12 +223,14 @@ final class AlbumSearchPanel extends JPanel {
         message.setText(model.getSelected().getTitle() + " · " + tracks.size() + " tracks");
         break;
       case SEARCH_ERROR:
+        message.setText(model.getError() + " Press Enter to retry.");
+        break;
       case TRACK_ERROR:
         message.setText(model.getError());
         break;
       default:
-        message.setText(busy ? "Waiting for the previous request to finish."
-            : "Enter an album title and optionally an artist.");
+        message.setText(busy || liveSearch.isPending() ? "Searching MusicBrainz albums..."
+            : "Enter an album title.");
         break;
     }
   }
@@ -276,7 +239,6 @@ final class AlbumSearchPanel extends JPanel {
     private final JLabel cover = new JLabel();
     private final JLabel name = LibraryStyle.label("", 13, Font.PLAIN, LibraryStyle.TEXT);
     private final JLabel artist = LibraryStyle.label("", 11, Font.PLAIN, LibraryStyle.MUTED);
-    private final JLabel edition = LibraryStyle.label("", 11, Font.PLAIN, LibraryStyle.MUTED);
     private final CoverArtwork artwork;
 
     AlbumRow(CoverArtwork artwork) {
@@ -284,11 +246,10 @@ final class AlbumSearchPanel extends JPanel {
       this.artwork = artwork;
       setBorder(BorderFactory.createEmptyBorder(5, 6, 5, 6));
       add(cover, BorderLayout.WEST);
-      final JPanel details = new JPanel(new GridLayout(3, 1));
+      final JPanel details = new JPanel(new GridLayout(2, 1));
       details.setOpaque(false);
       details.add(name);
       details.add(artist);
-      details.add(edition);
       add(details, BorderLayout.CENTER);
     }
 
@@ -298,10 +259,8 @@ final class AlbumSearchPanel extends JPanel {
       setBackground(selected ? LibraryStyle.SELECTED : LibraryStyle.SURFACE);
       cover.setIcon(artwork.icon(album.getArtwork(), 42));
       name.setText(album.getTitle());
-      artist.setText(album.getArtist());
-      edition.setText((album.getReleaseDate().isEmpty() ? "Unknown date" : album.getReleaseDate())
-          + " · " + (album.getCountry().isEmpty() ? "Unknown region" : album.getCountry()));
-      setToolTipText(album.getTitle() + " · " + album.getArtist());
+      artist.setText(LibraryStyle.artistAndYear(album.getArtist(), album.getReleaseDate()));
+      setToolTipText(album.getTitle() + " · " + artist.getText());
       return this;
     }
   }
@@ -322,7 +281,7 @@ final class AlbumSearchPanel extends JPanel {
         int index, boolean selected, boolean focused) {
       setBackground(selected ? LibraryStyle.SELECTED : LibraryStyle.SURFACE);
       name.setText((index + 1) + ". " + song.getTitle());
-      details.setText(song.getArtist() + " · "
+      details.setText(LibraryStyle.artistAndYear(song.getArtist(), song.getReleaseYear()) + " · "
           + SongRow.formatDuration(song.getDurationSeconds()));
       return this;
     }

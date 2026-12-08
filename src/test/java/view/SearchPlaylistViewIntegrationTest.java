@@ -35,9 +35,24 @@ import use_case.playlist.PlaylistDataAccessInterface;
 import use_case.playlist.PlaylistInteractor;
 import use_case.search.SearchInteractor;
 import use_case.shuffle.ShuffleInteractor;
+import use_case.suggestion.SuggestedSongsDataAccessInterface;
+import use_case.suggestion.SuggestedSongsInteractor;
 
 /** Verifies that a search result can be added through the real playlist view and use case. */
 class SearchPlaylistViewIntegrationTest {
+  private final SuggestedSongsInteractor suggestions =
+      new SuggestedSongsInteractor(new SuggestedSongsDataAccessInterface() {
+        @Override
+        public List<Song> popularSongs() {
+          return Collections.emptyList();
+        }
+
+        @Override
+        public List<Song> relatedSongs(List<Song> playlistTracks) {
+          return Collections.emptyList();
+        }
+      });
+
   @Test
   void addsSelectedSearchResultToCurrentPlaylistAndClearsSearchOnSignOut() throws Exception {
     final Playlist first = new Playlist("First", Collections.emptyList());
@@ -59,7 +74,7 @@ class SearchPlaylistViewIntegrationTest {
           (query, mode) -> Collections.singletonList(discovered),
           new SearchPresenter(searchModel, SwingUtilities::invokeLater)));
       view[0] = new PlaylistView(playlistController, shuffleController, playlistModel,
-          Collections.emptyList(), searchController, searchModel,
+          suggestions, searchController, searchModel,
           new AlbumController((title, artist) -> { }, album -> { }), new AlbumViewModel());
       view[0].loadPlaylists("owner");
       findButton(view[0], "Add song").doClick();
@@ -111,7 +126,7 @@ class SearchPlaylistViewIntegrationTest {
       final PlaylistController controller = new PlaylistController(
           new PlaylistInteractor(storage, new PlaylistPresenter(model)));
       final PlaylistView view = new PlaylistView(controller,
-          new ShuffleController(new ShuffleInteractor()), model, Collections.emptyList(),
+          new ShuffleController(new ShuffleInteractor()), model, suggestions,
           new SearchController(input -> { }), new SearchViewModel(),
           new AlbumController((title, artist) -> { }, album -> { }), new AlbumViewModel());
       view.loadPlaylists("owner");
@@ -145,7 +160,7 @@ class SearchPlaylistViewIntegrationTest {
       final PlaylistViewModel model = new PlaylistViewModel();
       final PlaylistView view = new PlaylistView(new PlaylistController(
           new PlaylistInteractor(storage, new PlaylistPresenter(model))),
-          new ShuffleController(new ShuffleInteractor()), model, Collections.emptyList(),
+          new ShuffleController(new ShuffleInteractor()), model, suggestions,
           new SearchController(input -> { }), new SearchViewModel(),
           new AlbumController((title, artist) -> { }, album -> { }), new AlbumViewModel());
       try {

@@ -9,7 +9,7 @@ public interface AlbumSearchDataAccessInterface {
    * Finds album editions matching the supplied title.
    *
    * @param query validated search text
-   * @return matching editions in source order, possibly empty
+   * @return ranked album matches, possibly empty
    * @throws AlbumDiscoveryException if the search fails
    */
   default List<Album> searchAlbums(String query) throws AlbumDiscoveryException {

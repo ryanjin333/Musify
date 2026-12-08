@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import javax.swing.*;
+import use_case.suggestion.SuggestedSongsInteractor;
 
 public class PlaylistView extends JPanel {
   private static final int SIDEBAR_WIDTH = 256;
@@ -31,9 +32,10 @@ public class PlaylistView extends JPanel {
   private final PlaybackBar player;
   private final Set<UUID> shuffledPlaylists = new HashSet<>();
   private UUID playingPlaylistId;
-  private final JPanel picker = new JPanel(new BorderLayout(0, 4));
+  private final JPanel picker = panel(new BorderLayout(0, 4), SURFACE);
   private final MusicSearchPanel searchPanel;
   private final AlbumSearchPanel albumPanel;
+  private final SuggestedSongPicker suggestions;
   private final JPanel library = new JPanel(new BorderLayout(12, 0));
   private final JButton addSong = button("Add song", SELECTED, TEXT);
   private final JButton shuffle = button("Shuffle: Off", SELECTED, TEXT);
@@ -49,7 +51,7 @@ public class PlaylistView extends JPanel {
   private String username;
 
   public PlaylistView(PlaylistController controller, ShuffleController shuffleController,
-            PlaylistViewModel viewModel, List<Song> sampleSongs,
+            PlaylistViewModel viewModel, SuggestedSongsInteractor suggestedSongs,
             SearchController searchController, SearchViewModel searchViewModel,
             AlbumController albumController, AlbumViewModel albumViewModel) {
     super(new BorderLayout(0, 6));
@@ -57,12 +59,11 @@ public class PlaylistView extends JPanel {
     this.player = new PlaybackBar(artwork, shuffleController, this::setPlayingShuffle);
     this.viewModel = viewModel;
     searchPanel = new MusicSearchPanel(searchController, searchViewModel, artwork,
-        this::addSelectedSong, () -> showPicker(false));
+        this::addSelectedSong);
     albumPanel = new AlbumSearchPanel(albumController, albumViewModel, artwork,
-        this::addSelectedSong, () -> showPicker(false));
-    final SampleSongPicker suggestions = new SampleSongPicker(
-        sampleSongs, artwork, this::addSelectedSong, () -> showPicker(false));
-    buildPicker(suggestions);
+        this::addSelectedSong);
+    suggestions = new SuggestedSongPicker(suggestedSongs, artwork, this::addSelectedSong);
+    buildPicker();
     picker.setPreferredSize(new Dimension(PICKER_WIDTH, 0));
 
     setPreferredSize(new Dimension(1240, 700));
@@ -91,7 +92,7 @@ public class PlaylistView extends JPanel {
     showSelectedTracks();
   }
 
-  private void buildPicker(SampleSongPicker suggestions) {
+  private void buildPicker() {
     final CardLayout modes = new CardLayout();
     final JPanel cards = new JPanel(modes);
     cards.setOpaque(false);
@@ -106,6 +107,7 @@ public class PlaylistView extends JPanel {
     final JButton albums = button("Albums", CANVAS, TEXT);
     local.addActionListener(event -> {
       modes.show(cards, "suggestions");
+      refreshSuggestions();
       local.setBackground(SELECTED);
       online.setBackground(CANVAS);
       albums.setBackground(CANVAS);
@@ -122,11 +124,25 @@ public class PlaylistView extends JPanel {
       online.setBackground(CANVAS);
       albums.setBackground(SELECTED);
     });
-    tabs.add(local);
-    tabs.add(online);
-    tabs.add(albums);
-    picker.setOpaque(false);
-    picker.add(tabs, BorderLayout.NORTH);
+    for (JButton tab : new JButton[] {local, online, albums}) {
+      tab.setBorder(BorderFactory.createEmptyBorder(8, 4, 8, 4));
+      tabs.add(tab);
+    }
+
+    final JButton dismiss = button("×", SELECTED, TEXT);
+    final int tabHeight = tabs.getPreferredSize().height;
+    dismiss.setPreferredSize(new Dimension(tabHeight, tabHeight));
+    dismiss.setBorder(BorderFactory.createEmptyBorder());
+    dismiss.setToolTipText("Close Add Songs");
+    dismiss.getAccessibleContext().setAccessibleName("Close Add Songs");
+    dismiss.addActionListener(event -> showPicker(false));
+    final JPanel header = new JPanel(new BorderLayout(6, 0));
+    header.setOpaque(false);
+    header.add(tabs, BorderLayout.CENTER);
+    header.add(dismiss, BorderLayout.EAST);
+
+    picker.setBorder(BorderFactory.createEmptyBorder(8, 8, 0, 8));
+    picker.add(header, BorderLayout.NORTH);
     picker.add(cards, BorderLayout.CENTER);
   }
 
@@ -296,6 +312,7 @@ public class PlaylistView extends JPanel {
     if (trackScroll.getViewport().getView() != content) {
       trackScroll.setViewportView(content);
     }
+    refreshSuggestions();
   }
 
   void clearSession() {
@@ -358,10 +375,19 @@ public class PlaylistView extends JPanel {
     if (!visible && picker.isVisible()) {
       searchPanel.resetSearch();
       albumPanel.resetSearch();
+      suggestions.clear();
     }
     picker.setVisible(visible);
+    refreshSuggestions();
     library.revalidate();
     library.repaint();
+  }
+
+  private void refreshSuggestions() {
+    final Entry selected = playlistList.getSelectedValue();
+    if (picker.isVisible() && suggestions.isVisible() && selected != null) {
+      suggestions.showPlaylist(selected.getId(), selected.getTracks());
+    }
   }
 
   private void refreshArtwork() {

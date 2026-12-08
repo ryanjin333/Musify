@@ -1,11 +1,17 @@
 package use_case.search;
 
 import entity.Song;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 /** Validates song searches and presents their results. */
 public final class SearchInteractor implements SearchInputBoundary {
-  private final SearchDataAccessInterface dataAccessObject;
+  private static final int PARTIAL_MATCH = 2;
+  private final SearchDataAccessInterface source;
   private final SearchOutputBoundary presenter;
 
   /**
@@ -16,7 +22,7 @@ public final class SearchInteractor implements SearchInputBoundary {
    */
   public SearchInteractor(SearchDataAccessInterface dataAccessObject,
                           SearchOutputBoundary presenter) {
-    this.dataAccessObject = dataAccessObject;
+    this.source = dataAccessObject;
     this.presenter = presenter;
   }
 
@@ -29,13 +35,45 @@ public final class SearchInteractor implements SearchInputBoundary {
     }
 
     final String query = rawQuery.trim();
+    final SearchMode mode = inputData.getMode();
     final List<Song> songs;
     try {
-      songs = dataAccessObject.searchSongs(query, inputData.getMode());
+      songs = new ArrayList<>(source.searchSongs(query, mode));
     } catch (SearchException exception) {
       presenter.prepareFailView("Could not search for music. Please try again.");
       return;
     }
+
+    final String normalizedQuery = normalize(query);
+    if (mode == SearchMode.ALL && !normalizedQuery.isEmpty()) {
+      songs.sort(Comparator.comparingInt(song -> matchRank(song, normalizedQuery)));
+    }
     presenter.prepareSuccessView(new SearchOutputData(query, songs));
+  }
+
+  private static int matchRank(Song song, String query) {
+    final String title = normalize(song.getTitle());
+    final String artist = normalize(song.getArtist());
+    final boolean titleFirst = query.startsWith(title + " ")
+        && matchesArtist(query.substring(title.length() + 1), artist);
+    final boolean titleLast = query.endsWith(" " + title)
+        && matchesArtist(query.substring(0, query.length() - title.length() - 1), artist);
+    if (titleFirst || titleLast) {
+      return 0;
+    }
+    return query.equals(title) || query.equals(artist) ? 1 : PARTIAL_MATCH;
+  }
+
+  private static boolean matchesArtist(String terms, String artist) {
+    final String creditedArtist = " " + artist + " ";
+    return Arrays.stream(terms.split(" "))
+        .allMatch(word -> creditedArtist.contains(" " + word + " "));
+  }
+
+  private static String normalize(String text) {
+    return Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
+        .replaceAll("\\p{M}+", "")
+        .replaceAll("[^\\p{L}\\p{N}]+", " ")
+        .trim();
   }
 }
