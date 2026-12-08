@@ -8,27 +8,27 @@ import java.util.List;
  */
 public class SignupViewModel {
 
-    private final List<SignupViewModelListener> listeners = new ArrayList<>();
+  private final List<SignupViewModelListener> listeners = new ArrayList<>();
 
-    public static final String VIEW_NAME = "sign up";
+  public static final String VIEW_NAME = "sign up";
 
-    private String error;
+  private String error;
 
-    public String getError() {
-        return error;
+  public String getError() {
+    return error;
+  }
+
+  public void setError(String error) {
+    this.error = error;
+  }
+
+  public void addListener(SignupViewModelListener listener) {
+    listeners.add(listener);
+  }
+
+  public void notifyStateChanged() {
+    for (SignupViewModelListener listener : listeners) {
+      listener.stateChanged();
     }
-
-    public void setError(String error) {
-        this.error = error;
-    }
-
-    public void addListener(SignupViewModelListener listener) {
-        listeners.add(listener);
-    }
-
-    public void notifyStateChanged() {
-        for (SignupViewModelListener listener : listeners) {
-            listener.stateChanged();
-        }
-    }
+  }
 }

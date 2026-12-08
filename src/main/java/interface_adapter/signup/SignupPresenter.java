@@ -11,42 +11,42 @@ import use_case.signup.SignupOutputData;
  */
 public class SignupPresenter implements SignupOutputBoundary {
 
-    private final SignupViewModel signupViewModel;
-    private final LoginViewModel loginViewModel;
-    private final ViewManagerModel viewManagerModel;
+  private final SignupViewModel signupViewModel;
+  private final LoginViewModel loginViewModel;
+  private final ViewManagerModel viewManagerModel;
 
-    public SignupPresenter(ViewManagerModel viewManagerModel,
-                           SignupViewModel signupViewModel,
-                           LoginViewModel loginViewModel) {
-        this.viewManagerModel = viewManagerModel;
-        this.signupViewModel = signupViewModel;
-        this.loginViewModel = loginViewModel;
-    }
+  public SignupPresenter(ViewManagerModel viewManagerModel,
+               SignupViewModel signupViewModel,
+               LoginViewModel loginViewModel) {
+    this.viewManagerModel = viewManagerModel;
+    this.signupViewModel = signupViewModel;
+    this.loginViewModel = loginViewModel;
+  }
 
-    @Override
-    public void prepareSuccessView(SignupOutputData response) {
-        // On success, switch to the login view.
-        final LoginState loginState = new LoginState();
-        loginState.setUsername(response.getUsername());
-        loginViewModel.setState(loginState);
-        loginViewModel.notifyStateChanged();
+  @Override
+  public void prepareSuccessView(SignupOutputData response) {
+    // On success, switch to the login view.
+    final LoginState loginState = new LoginState();
+    loginState.setUsername(response.getUsername());
+    loginViewModel.setState(loginState);
+    loginViewModel.notifyStateChanged();
 
-        signupViewModel.setError(null);
-        signupViewModel.notifyStateChanged();
+    signupViewModel.setError(null);
+    signupViewModel.notifyStateChanged();
 
-        viewManagerModel.setState(LoginViewModel.VIEW_NAME);
-        viewManagerModel.notifyViewChanged();
-    }
+    viewManagerModel.setState(LoginViewModel.VIEW_NAME);
+    viewManagerModel.notifyViewChanged();
+  }
 
-    @Override
-    public void prepareFailView(String error) {
-        signupViewModel.setError(error);
-        signupViewModel.notifyStateChanged();
-    }
+  @Override
+  public void prepareFailView(String error) {
+    signupViewModel.setError(error);
+    signupViewModel.notifyStateChanged();
+  }
 
-    @Override
-    public void switchToLoginView() {
-        viewManagerModel.setState(LoginViewModel.VIEW_NAME);
-        viewManagerModel.notifyViewChanged();
-    }
+  @Override
+  public void switchToLoginView() {
+    viewManagerModel.setState(LoginViewModel.VIEW_NAME);
+    viewManagerModel.notifyViewChanged();
+  }
 }

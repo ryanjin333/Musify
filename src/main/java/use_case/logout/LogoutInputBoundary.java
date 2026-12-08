@@ -5,9 +5,9 @@ package use_case.logout;
  */
 public interface LogoutInputBoundary {
 
-    /**
-     * Executes the Logout use case. After this executes,
-     * there will be no logged-in user.
-     */
-    void execute();
+  /**
+   * Executes the Logout use case. After this executes,
+   * there will be no logged-in user.
+   */
+  void execute();
 }

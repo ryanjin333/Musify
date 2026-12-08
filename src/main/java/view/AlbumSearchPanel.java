@@ -10,6 +10,9 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.awt.Rectangle;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
@@ -22,6 +25,7 @@ import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ListCellRenderer;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 
 /** Displays release search results and the selected edition's ordered songs. */
@@ -65,6 +69,14 @@ final class AlbumSearchPanel extends JPanel {
     title.addActionListener(event -> submitSearch());
     artist.addActionListener(event -> submitSearch());
     open.addActionListener(event -> openSelected());
+    albumList.addMouseListener(new MouseAdapter() {
+      @Override
+      public void mouseClicked(MouseEvent event) {
+        if (event.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(event)) {
+          openAt(event);
+        }
+      }
+    });
     back.addActionListener(event -> model.back());
     albumList.addListSelectionListener(event -> updateControls());
     trackList.addListSelectionListener(event -> updateControls());
@@ -120,6 +132,8 @@ final class AlbumSearchPanel extends JPanel {
     field.setBackground(LibraryStyle.SELECTED);
     field.setForeground(LibraryStyle.TEXT);
     field.setCaretColor(LibraryStyle.TEXT);
+    field.setSelectionColor(LibraryStyle.MUTED);
+    field.setSelectedTextColor(LibraryStyle.CANVAS);
     field.setBorder(BorderFactory.createCompoundBorder(
         BorderFactory.createLineBorder(LibraryStyle.MUTED, 1, true),
         BorderFactory.createEmptyBorder(4, 8, 4, 8)));
@@ -145,6 +159,18 @@ final class AlbumSearchPanel extends JPanel {
       final String query = title.getText();
       final String filter = artist.getText();
       start(model::beginSearch, () -> controller.search(query, filter));
+    }
+  }
+
+  private void openAt(MouseEvent event) {
+    if (isBusy() || model.getStatus() != AlbumViewModel.Status.ALBUMS) {
+      return;
+    }
+    final int index = albumList.locationToIndex(event.getPoint());
+    final Rectangle bounds = index < 0 ? null : albumList.getCellBounds(index, index);
+    if (bounds != null && bounds.contains(event.getPoint())) {
+      albumList.setSelectedIndex(index);
+      openSelected();
     }
   }
 
