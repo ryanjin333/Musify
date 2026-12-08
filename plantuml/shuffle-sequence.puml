@@ -1,0 +1,58 @@
+@startuml
+title Playlist randomization - Sequence diagram
+hide footbox
+actor Listener
+boundary "PlaylistView" as View
+control "ShuffleController" as Controller
+control "ShuffleInteractor" as Interactor
+participant "PlaylistDataAccessInterface\n(FilePlaylistDataAccessObject)" as Storage
+entity "Playlist" as Playlist
+participant "ShufflePresenter" as ShufflePresenter
+participant "PlaylistPresenter" as Presenter
+participant "PlaylistViewModel" as Model
+
+Listener -> View : click Shuffle
+View -> View : shuffleSelected()
+View -> Controller : shuffle(username, playlistId)
+Controller -> Interactor : execute(username, playlistId)\nvia ShuffleInputBoundary
+
+Interactor -> Storage : findAll(username)
+Storage --> Interactor : playlists
+Interactor -> Interactor : find selected playlist by ID
+
+alt Playlist exists and has at least two songs
+    Interactor -> Playlist : getTracks()
+    Playlist --> Interactor : tracks
+    Interactor -> Interactor : copy and shuffle tracks
+    Interactor -> Playlist : withTracks(shuffledTracks)
+    Playlist --> Interactor : updated playlist
+    Interactor -> Storage : save(username, updatedPlaylist)
+    Interactor -> Storage : findAll(username)
+    Storage --> Interactor : updated playlists
+    Interactor -> ShufflePresenter : prepareSuccessView(playlists, selectedId)\nvia ShuffleOutputBoundary
+    ShufflePresenter -> Presenter : prepareSuccessView(playlists, selectedId)\nvia PlaylistOutputBoundary
+    Presenter -> Presenter : map playlists to view model entries
+    Presenter -> Model : setPlaylists(entries, selectedId)
+    Model -> View : property change: playlists
+    View -> View : refreshPlaylists()
+    View -> Model : getEntries(), getSelectedId()
+    Model --> View : entries and selected ID
+    View -> View : showSelectedTracks()
+    View --> Listener : updated playlist order
+else Playlist missing or fewer than two songs
+    Interactor -> ShufflePresenter : prepareFailView(error)
+    ShufflePresenter -> Presenter : prepareFailView(error)
+    Presenter -> Model : setError(error)
+    Model -> View : property change: error
+    View --> Listener : show error dialog
+end
+
+note over Interactor, Storage
+  If any storage call throws StorageException,
+  the interactor reports it through the same error path.
+end note
+note over View, Controller
+  Shuffle is disabled in the UI for playlists
+  with fewer than two songs; the interactor also validates this.
+end note
+@enduml

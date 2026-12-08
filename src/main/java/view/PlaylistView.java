@@ -4,6 +4,7 @@ import entity.Song;
 import interface_adapter.playlist.PlaylistController;
 import interface_adapter.playlist.PlaylistViewModel;
 import interface_adapter.playlist.PlaylistViewModel.Entry;
+import interface_adapter.shuffle.ShuffleController;
 
 import javax.swing.*;
 import java.awt.*;
@@ -17,6 +18,7 @@ import static view.LibraryStyle.*;
 public class PlaylistView extends JPanel {
     private static final int SIDEBAR_WIDTH = 256;
     private final PlaylistController controller;
+    private final ShuffleController shuffleController;
     private final PlaylistViewModel viewModel;
     private final DefaultListModel<Entry> playlists = new DefaultListModel<>();
     private final CoverArtwork artwork = new CoverArtwork(this::refreshArtwork);
@@ -24,6 +26,7 @@ public class PlaylistView extends JPanel {
     private final SampleSongPicker picker;
     private final JPanel library = new JPanel(new BorderLayout(12, 0));
     private final JButton addSong = button("Add song", SELECTED, TEXT);
+    private final JButton shuffle = button("Shuffle", SELECTED, TEXT);
     private final DefaultListModel<Song> tracks = new DefaultListModel<>();
     private final JList<Entry> playlistList = new JList<>(playlists);
     private final JList<Song> trackList = new JList<>(tracks);
@@ -35,9 +38,11 @@ public class PlaylistView extends JPanel {
     private final JPanel accountSlot = new JPanel(new BorderLayout());
     private String username;
 
-    public PlaylistView(PlaylistController controller, PlaylistViewModel viewModel, List<Song> sampleSongs) {
+    public PlaylistView(PlaylistController controller, ShuffleController shuffleController,
+                        PlaylistViewModel viewModel, List<Song> sampleSongs) {
         super(new BorderLayout(0, 6));
         this.controller = controller;
+        this.shuffleController = shuffleController;
         this.viewModel = viewModel;
         this.picker = new SampleSongPicker(sampleSongs, artwork, this::addSelectedSong, () -> showPicker(false));
         picker.setPreferredSize(new Dimension(SIDEBAR_WIDTH, 0));
@@ -131,13 +136,19 @@ public class PlaylistView extends JPanel {
         titleRow.add(menuSlot, BorderLayout.EAST);
         heading.add(titleRow, BorderLayout.NORTH);
         heading.add(trackCount, BorderLayout.CENTER);
-        final JPanel songActions = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
+        final JPanel songActions = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 0));
         songActions.setOpaque(false);
         addSong.setFont(addSong.getFont().deriveFont(Font.PLAIN, 12f));
         addSong.setBorder(BorderFactory.createEmptyBorder(5, 9, 5, 9));
         songActions.add(addSong);
+        shuffle.setFont(shuffle.getFont().deriveFont(Font.PLAIN, 12f));
+        shuffle.setBorder(BorderFactory.createEmptyBorder(5, 9, 5, 9));
+        shuffle.setToolTipText("Randomize and save playlist order");
+        shuffle.getAccessibleContext().setAccessibleName("Shuffle playlist");
+        songActions.add(shuffle);
         heading.add(songActions, BorderLayout.SOUTH);
         addSong.addActionListener(event -> showPicker(!picker.isVisible()));
+        shuffle.addActionListener(event -> shuffleSelected());
 
         final JPopupMenu options = popupMenu();
         final JMenuItem rename = menuItem("Rename");
@@ -204,6 +215,7 @@ public class PlaylistView extends JPanel {
         final Entry selected = playlistList.getSelectedValue();
         playlistMenu.setEnabled(selected != null);
         addSong.setEnabled(selected != null);
+        shuffle.setEnabled(selected != null && selected.getTracks().size() >= 2);
         if (selected == null) {
             showPicker(false);
         }
@@ -211,7 +223,7 @@ public class PlaylistView extends JPanel {
         if (selected == null) {
             playlistName.setText("Playlists");
             trackCount.setText("");
-            emptyTracks.setText("Create a playlist to get started.");
+            emptyTracks.setText("Create some playlists to get started.");
         }
         else {
             playlistName.setText(selected.getName());
@@ -229,6 +241,13 @@ public class PlaylistView extends JPanel {
     void clearSession() {
         player.clear();
         showPicker(false);
+    }
+
+    private void shuffleSelected() {
+        final Entry selected = playlistList.getSelectedValue();
+        if (selected != null && username != null) {
+            shuffleController.shuffle(username, selected.getId());
+        }
     }
 
     private void addSelectedSong(Song song) {

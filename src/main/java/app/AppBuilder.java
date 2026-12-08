@@ -16,6 +16,8 @@ import interface_adapter.logout.LogoutPresenter;
 import interface_adapter.playlist.PlaylistController;
 import interface_adapter.playlist.PlaylistPresenter;
 import interface_adapter.playlist.PlaylistViewModel;
+import interface_adapter.shuffle.ShuffleController;
+import interface_adapter.shuffle.ShufflePresenter;
 import interface_adapter.signup.SignupController;
 import interface_adapter.signup.SignupPresenter;
 import interface_adapter.signup.SignupViewModel;
@@ -29,6 +31,7 @@ import use_case.logout.LogoutInputBoundary;
 import use_case.logout.LogoutInteractor;
 import use_case.logout.LogoutOutputBoundary;
 import use_case.playlist.PlaylistInteractor;
+import use_case.shuffle.ShuffleInteractor;
 import use_case.signup.SignupInputBoundary;
 import use_case.signup.SignupInteractor;
 import use_case.signup.SignupOutputBoundary;
@@ -99,10 +102,19 @@ public class AppBuilder {
     public AppBuilder addPlaylistUseCases() {
         final PlaylistViewModel playlistViewModel = new PlaylistViewModel();
         final PlaylistPresenter playlistPresenter = new PlaylistPresenter(playlistViewModel);
+        final FilePlaylistDataAccessObject playlistDataAccessObject =
+                new FilePlaylistDataAccessObject(storageDirectory.resolve("playlists"));
         final PlaylistInteractor playlistInteractor = new PlaylistInteractor(
-                new FilePlaylistDataAccessObject(storageDirectory.resolve("playlists")), playlistPresenter);
+                playlistDataAccessObject, playlistPresenter);
         final PlaylistController playlistController = new PlaylistController(playlistInteractor);
-        loggedInView.setPlaylistView(new PlaylistView(playlistController, playlistViewModel, SampleSongs.all()));
+
+        final ShufflePresenter shufflePresenter = new ShufflePresenter(playlistPresenter);
+        final ShuffleInteractor shuffleInteractor = new ShuffleInteractor(
+                playlistDataAccessObject, shufflePresenter);
+        final ShuffleController shuffleController = new ShuffleController(shuffleInteractor);
+
+        loggedInView.setPlaylistView(new PlaylistView(
+                playlistController, shuffleController, playlistViewModel, SampleSongs.all()));
         return this;
     }
 
@@ -170,6 +182,5 @@ public class AppBuilder {
 
         return application;
     }
-
 
 }

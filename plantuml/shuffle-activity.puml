@@ -1,0 +1,35 @@
+@startuml
+title Playlist Randomization - Activity Diagram
+
+start
+
+:Receive username and playlist ID;
+
+:Retrieve user's playlists;
+
+if (Playlist exists?) then (Yes)
+
+    if (At least two songs?) then (Yes)
+
+        :Copy existing song list;
+        :Randomize copied list;
+        :Create updated playlist;
+        :Save updated playlist;
+        :Retrieve updated playlists;
+        :Present success view;
+
+    else (No)
+
+        :Insufficient songs error;
+
+    endif
+
+else (No)
+
+    :Selected playlist not found error;
+
+endif
+
+stop
+
+@enduml
