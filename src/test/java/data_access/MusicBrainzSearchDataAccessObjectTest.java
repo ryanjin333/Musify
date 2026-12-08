@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import entity.Song;
 import java.net.URI;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Protocol;
@@ -35,6 +37,7 @@ class MusicBrainzSearchDataAccessObjectTest {
     final JSONObject release = new JSONObject().put("id", RELEASE_ID).put("title", "Album");
     final JSONObject recording = recording(FIRST_ID, "Song")
         .put("length", 184500)
+        .put("first-release-date", "2016-08-20")
         .put("artist-credit", new JSONArray().put(firstCredit).put(secondCredit))
         .put("releases", new JSONArray().put(release));
 
@@ -45,6 +48,7 @@ class MusicBrainzSearchDataAccessObjectTest {
     assertEquals("Song", song.getTitle());
     assertEquals("Artist A feat. Artist B", song.getArtist());
     assertEquals("Album", song.getAlbum());
+    assertEquals("2016", song.getReleaseYear());
     assertEquals(184, song.getDurationSeconds());
     assertEquals(URI.create("https://coverartarchive.org/release/" + RELEASE_ID + "/front-250"),
         song.getArtwork());
@@ -56,6 +60,7 @@ class MusicBrainzSearchDataAccessObjectTest {
     final Song song = daoReturning(new JSONArray().put(recording)).searchSongs("Song").get(0);
     assertEquals("Unknown artist", song.getArtist());
     assertEquals("Unknown album", song.getAlbum());
+    assertEquals("", song.getReleaseYear());
     assertEquals(0, song.getDurationSeconds());
     assertNull(song.getArtwork());
   }
@@ -86,6 +91,22 @@ class MusicBrainzSearchDataAccessObjectTest {
   }
 
   @Test
+  void ranksQuarterlyChartMatchesAndKeepsSourceOrderForUnrankedTracks() throws SearchException {
+    final JSONArray recordings = new JSONArray()
+        .put(recording(FIRST_ID, "First"))
+        .put(recording(RELEASE_ID, "Next"))
+        .put(recording(SECOND_ID, "Charted"));
+    final SearchDataAccessInterface dao = daoReturning(200,
+        new JSONObject().put("recordings", recordings).toString(),
+        Collections.singletonMap(SECOND_ID, 1200L));
+
+    final List<Song> songs = dao.searchSongs("Artist");
+    assertEquals("Charted", songs.get(0).getTitle());
+    assertEquals("First", songs.get(1).getTitle());
+    assertEquals("Next", songs.get(2).getTitle());
+  }
+
+  @Test
   void returnsEmptyListForNoMatches() throws SearchException {
     assertTrue(daoReturning(new JSONArray()).searchSongs("No matches").isEmpty());
   }
@@ -110,9 +131,19 @@ class MusicBrainzSearchDataAccessObjectTest {
 
   @Test
   void quotesSearchTextForBothFields() throws SearchException {
-    final String query = "A \"B\" \\ C + D";
-    final String phrase = "\"A \\\"B\\\" \\\\ C + D\"";
+    final String query = "A\"B\"\\";
+    final String phrase = "\"A\\\"B\\\"\\\\\"";
     assertSearchExpression(query, SearchMode.ALL, "recording:" + phrase + " OR artist:" + phrase);
+  }
+
+  @Test
+  void matchesCombinedTitleAndArtistTermsInOneRequest() throws SearchException {
+    assertSearchExpression("Pink + White Frank Ocean", SearchMode.ALL,
+        "recording:\"Pink + White Frank Ocean\" OR artist:\"Pink + White Frank Ocean\""
+            + " OR ((recording:\"Pink\" OR artist:\"Pink\")"
+            + " AND (recording:\"White\" OR artist:\"White\")"
+            + " AND (recording:\"Frank\" OR artist:\"Frank\")"
+            + " AND (recording:\"Ocean\" OR artist:\"Ocean\"))");
   }
 
   @Test
@@ -152,6 +183,10 @@ class MusicBrainzSearchDataAccessObjectTest {
   }
 
   private SearchDataAccessInterface daoReturning(int status, String body) {
+    return daoReturning(status, body, Collections.emptyMap());
+  }
+
+  private SearchDataAccessInterface daoReturning(int status, String body, Map<String, Long> listens) {
     final OkHttpClient httpClient = new OkHttpClient.Builder()
         .addInterceptor(chain -> new Response.Builder()
             .request(chain.request())
@@ -161,6 +196,6 @@ class MusicBrainzSearchDataAccessObjectTest {
             .body(ResponseBody.create(body, MediaType.get("application/json")))
             .build())
         .build();
-    return new MusicBrainzSearchDataAccessObject(new MusicBrainzClient(httpClient));
+    return new MusicBrainzSearchDataAccessObject(new MusicBrainzClient(httpClient), () -> listens);
   }
 }

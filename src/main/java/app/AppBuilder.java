@@ -3,10 +3,10 @@ package app;
 import data_access.CachingAlbumTracksDataAccessObject;
 import data_access.FilePlaylistDataAccessObject;
 import data_access.FileUserDataAccessObject;
+import data_access.ListenBrainzSongCatalog;
 import data_access.MusicBrainzAlbumDataAccessObject;
 import data_access.MusicBrainzClient;
 import data_access.MusicBrainzSearchDataAccessObject;
-import data_access.SampleSongs;
 import entity.UserFactory;
 import interface_adapter.ViewManagerModel;
 import interface_adapter.album.AlbumController;
@@ -51,6 +51,7 @@ import use_case.shuffle.ShuffleInteractor;
 import use_case.signup.SignupInputBoundary;
 import use_case.signup.SignupInteractor;
 import use_case.signup.SignupOutputBoundary;
+import use_case.suggestion.SuggestedSongsInteractor;
 import view.LoggedInView;
 import view.LoginView;
 import view.PlaylistView;
@@ -122,11 +123,12 @@ public class AppBuilder {
     final ShuffleController shuffleController = new ShuffleController(new ShuffleInteractor());
 
     final MusicBrainzClient musicClient = new MusicBrainzClient();
+    final ListenBrainzSongCatalog songCatalog = new ListenBrainzSongCatalog(musicClient);
     final SearchViewModel searchViewModel = new SearchViewModel();
     final SearchPresenter searchPresenter = new SearchPresenter(
         searchViewModel, SwingUtilities::invokeLater);
     final SearchInteractor searchInteractor = new SearchInteractor(
-        new MusicBrainzSearchDataAccessObject(musicClient), searchPresenter);
+        new MusicBrainzSearchDataAccessObject(musicClient, songCatalog), searchPresenter);
     final SearchController searchController = new SearchController(searchInteractor);
 
     final AlbumViewModel albumViewModel = new AlbumViewModel();
@@ -140,7 +142,7 @@ public class AppBuilder {
             new CachingAlbumTracksDataAccessObject(albumData), albumPresenter));
 
     loggedInView.setPlaylistView(new PlaylistView(playlistController, shuffleController,
-        playlistViewModel, SampleSongs.all(), searchController, searchViewModel,
+        playlistViewModel, new SuggestedSongsInteractor(songCatalog), searchController, searchViewModel,
         albumController, albumViewModel));
     return this;
   }

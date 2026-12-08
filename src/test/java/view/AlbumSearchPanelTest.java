@@ -47,7 +47,7 @@ class AlbumSearchPanelTest {
     create((title, artist) -> {
       assertFalse(SwingUtilities.isEventDispatchThread());
       assertEquals("Album", title);
-      assertEquals("Artist", artist);
+      assertEquals("", artist);
       return Collections.singletonList(album);
     }, selected -> {
       assertFalse(SwingUtilities.isEventDispatchThread());
@@ -106,7 +106,7 @@ class AlbumSearchPanelTest {
         assertTrue(panel.isBusy());
         button("Back to albums").doClick();
         assertEquals(AlbumViewModel.Status.ALBUMS, model.getStatus());
-        assertFalse(button("Search").isEnabled());
+        assertTrue(field("Album title").isEnabled());
         list("Album editions").setSelectedIndex(0);
         assertFalse(button("View tracks").isEnabled());
       });
@@ -117,12 +117,11 @@ class AlbumSearchPanelTest {
     SwingUtilities.invokeAndWait(() -> {
       assertEquals(AlbumViewModel.Status.ALBUMS, model.getStatus());
       assertTrue(model.getTracks().isEmpty());
-      assertTrue(button("Search").isEnabled());
+      assertTrue(field("Album title").isEnabled());
       panel.resetSearch();
       assertEquals(AlbumViewModel.Status.IDLE, model.getStatus());
       assertTrue(model.getAlbums().isEmpty());
       assertEquals("", field("Album title").getText());
-      assertEquals("", field("Artist (optional)").getText());
     });
   }
 
@@ -148,7 +147,7 @@ class AlbumSearchPanelTest {
       SwingUtilities.invokeAndWait(() -> {
         panel.resetSearch();
         assertEquals(AlbumViewModel.Status.IDLE, model.getStatus());
-        assertFalse(button("Search").isEnabled());
+        assertTrue(field("Album title").isEnabled());
       });
     } finally {
       release.countDown();
@@ -157,7 +156,7 @@ class AlbumSearchPanelTest {
     SwingUtilities.invokeAndWait(() -> {
       assertEquals(AlbumViewModel.Status.IDLE, model.getStatus());
       assertTrue(model.getAlbums().isEmpty());
-      assertTrue(button("Search").isEnabled());
+      assertTrue(field("Album title").isEnabled());
     });
   }
 
@@ -175,7 +174,7 @@ class AlbumSearchPanelTest {
       assertFalse(button("Add to playlist").isEnabled());
       button("Back to albums").doClick();
       assertEquals(AlbumViewModel.Status.ALBUMS, model.getStatus());
-      assertTrue(button("Search").isEnabled());
+      assertTrue(field("Album title").isEnabled());
     });
   }
 
@@ -216,15 +215,14 @@ class AlbumSearchPanelTest {
   void albumFieldsUseVisibleSelectionColors() throws Exception {
     create((title, artist) -> Collections.emptyList(), selected -> Collections.emptyList());
     SwingUtilities.invokeAndWait(() -> {
-      for (String name : new String[]{"Album title", "Artist (optional)"}) {
-        final JTextField input = field(name);
-        input.setText("Album");
-        input.selectAll();
-        assertEquals("Album", input.getSelectedText());
-        assertEquals(LibraryStyle.MUTED, input.getSelectionColor());
-        assertEquals(LibraryStyle.CANVAS, input.getSelectedTextColor());
-        assertFalse(input.getBackground().equals(input.getSelectionColor()));
-      }
+      final JTextField input = field("Album title");
+      input.setText("Album");
+      input.selectAll();
+      assertEquals("Album", input.getSelectedText());
+      assertEquals(LibraryStyle.MUTED, input.getSelectionColor());
+      assertEquals(LibraryStyle.CANVAS, input.getSelectedTextColor());
+      assertFalse(input.getBackground().equals(input.getSelectionColor()));
+      panel.resetSearch();
     });
   }
 
@@ -241,15 +239,13 @@ class AlbumSearchPanelTest {
       final AlbumController controller = new AlbumController(
           new AlbumSearchInteractor(source, presenter),
           new AlbumTracksInteractor(tracks, presenter));
-      panel = new AlbumSearchPanel(controller, model, new CoverArtwork(() -> { }), added::set,
-          () -> { });
+      panel = new AlbumSearchPanel(controller, model, new CoverArtwork(() -> { }), added::set);
     });
   }
 
   private void search() {
     field("Album title").setText("Album");
-    field("Artist (optional)").setText("Artist");
-    button("Search").doClick();
+    field("Album title").postActionEvent();
   }
 
   private void open() {

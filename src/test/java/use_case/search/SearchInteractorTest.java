@@ -36,6 +36,22 @@ class SearchInteractorTest {
   }
 
   @Test
+  void ranksExactTitleWithCreditedArtistAheadOfCovers() {
+    final Song cover = new Song("cover", "Ivy (Frank Ocean Cover)", "Car Seat Headrest",
+        "Album", 180, null);
+    final Song other = new Song("other", "Grand Old Ivy", "Frank Loesser", "Album", 180, null);
+    final Song original = new Song("original", "Ivy", "Frank Ocean", "Blonde", 249, null);
+    dataAccess.songs = Arrays.asList(cover, other, original);
+
+    interactor.execute(new SearchInputData("ivy frank"));
+    assertEquals(Arrays.asList(original, cover, other), presenter.result.getSongs());
+    assertEquals(Arrays.asList(cover, other, original), dataAccess.songs);
+
+    interactor.execute(new SearchInputData("Frank Ocean — Ivy"));
+    assertEquals(Arrays.asList(original, cover, other), presenter.result.getSongs());
+  }
+
+  @Test
   void returnsSuccessfulSearchWithNoMatches() {
     interactor.execute(new SearchInputData("Unknown song"));
 

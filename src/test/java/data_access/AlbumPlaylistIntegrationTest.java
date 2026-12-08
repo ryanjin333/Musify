@@ -118,6 +118,10 @@ class AlbumPlaylistIntegrationTest {
         case "/ws/2/release":
           body = new JSONObject().put("releases", new JSONArray().put(release()));
           break;
+        case "/ws/2/release-group":
+          body = new JSONObject().put("release-groups", new JSONArray().put(
+              release().put("releases", new JSONArray().put(release()))));
+          break;
         case "/ws/2/release/" + RELEASE_ID:
           final JSONObject track = new JSONObject().put("title", "Edition track title")
                   .put("length", 185000).put("artist-credit", credits("Track artist"))

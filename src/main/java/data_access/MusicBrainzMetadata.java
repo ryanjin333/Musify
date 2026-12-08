@@ -53,6 +53,12 @@ final class MusicBrainzMetadata {
     return Math.max(0, millis) / MILLIS_PER_SECOND;
   }
 
+  static String releaseYear(String releaseDate) {
+    final int separator = releaseDate.indexOf('-');
+    final String year = separator < 0 ? releaseDate : releaseDate.substring(0, separator);
+    return year.matches("[0-9]{4}") ? year : "";
+  }
+
   static URI artworkForRelease(String releaseId) {
     return isMusicBrainzId(releaseId) ? URI.create(COVER_URL + releaseId + "/front-250") : null;
   }

@@ -45,7 +45,8 @@ public final class FilePlaylistDataAccessObject implements PlaylistDataAccessInt
           final URI cover = song.isNull("artwork") ? null : URI.create(song.getString("artwork"));
           tracks.add(new Song(song.getString("id"), song.getString("title"),
               song.getString("artist"),
-              song.getString("album"), song.getInt("seconds"), cover));
+              song.getString("album"), song.getInt("seconds"), cover,
+              song.optString("releaseYear", "")));
         }
         playlists.add(new Playlist(UUID.fromString(playlist.getString("id")),
             playlist.getString("name"), tracks));
@@ -91,6 +92,7 @@ public final class FilePlaylistDataAccessObject implements PlaylistDataAccessInt
         songs.put(new JSONObject()
             .put("id", song.getId()).put("title", song.getTitle()).put("artist", song.getArtist())
             .put("album", song.getAlbum()).put("seconds", song.getDurationSeconds())
+            .put("releaseYear", song.getReleaseYear())
             .put("artwork", song.getArtwork() == null ? JSONObject.NULL : song.getArtwork().toString()));
       }
       data.put(new JSONObject().put("id", playlist.getId().toString())

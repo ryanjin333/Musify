@@ -4,10 +4,14 @@ import entity.Album;
 import entity.Song;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -19,6 +23,7 @@ import use_case.album.AlbumTracksDataAccessInterface;
 public final class MusicBrainzAlbumDataAccessObject implements AlbumSearchDataAccessInterface,
     AlbumTracksDataAccessInterface {
   private final MusicBrainzClient client;
+  private final Supplier<Map<String, Long>> recentListens;
 
   /**
    * Creates an album data source using the shared music metadata client.
@@ -26,21 +31,84 @@ public final class MusicBrainzAlbumDataAccessObject implements AlbumSearchDataAc
    * @param client the MusicBrainz client shared with recording searches
    */
   public MusicBrainzAlbumDataAccessObject(MusicBrainzClient client) {
+    this(client, new ListenBrainzPopularity(ListenBrainzPopularity.Chart.ALBUMS)::quarterlyListens);
+  }
+
+  MusicBrainzAlbumDataAccessObject(MusicBrainzClient client,
+      Supplier<Map<String, Long>> recentListens) {
     this.client = client;
+    this.recentListens = recentListens;
   }
 
   @Override
   public List<Album> searchAlbums(String query, String artist) throws AlbumDiscoveryException {
-    String expression = "release:" + quote(query) + " AND primarytype:album";
-    if (artist != null && !artist.trim().isEmpty()) {
-      expression += " AND artist:" + quote(artist.trim());
-    }
+    final String albumTitle = query.trim();
     try {
+      if (artist == null || artist.trim().isEmpty()) {
+        final String expression = "releasegroup:" + quote(albumTitle) + " AND primarytype:album";
+        final JSONObject response = client.searchReleaseGroups(expression);
+        return readAlbumGroups(response.getJSONArray("release-groups"), albumTitle);
+      }
+      final String expression = "release:" + quote(albumTitle) + " AND primarytype:album"
+          + " AND artist:" + quote(artist.trim());
       final JSONObject response = client.searchReleases(expression);
       return readAlbums(response.getJSONArray("releases"));
     } catch (IOException | JSONException exception) {
       throw new AlbumDiscoveryException(exception);
     }
+  }
+
+  private List<Album> readAlbumGroups(JSONArray groups, String query) {
+    final Map<Album, String> albumGroups = new LinkedHashMap<>();
+    for (int i = 0; i < groups.length(); i++) {
+      final JSONObject group = groups.optJSONObject(i);
+      if (group != null) {
+        final String title = MusicBrainzMetadata.text(group, "title");
+        final String editionId = preferredEdition(group.optJSONArray("releases"), title);
+        if (!title.isEmpty() && !editionId.isEmpty()) {
+          final Album album = new Album(editionId, title,
+              MusicBrainzMetadata.artistName(group.optJSONArray("artist-credit")),
+              MusicBrainzMetadata.text(group, "first-release-date"), "",
+              MusicBrainzMetadata.artworkForRelease(editionId));
+          albumGroups.put(album, MusicBrainzMetadata.text(group, "id"));
+        }
+      }
+    }
+    if (!groups.isEmpty() && albumGroups.isEmpty()) {
+      throw new JSONException("No valid album metadata in the response.");
+    }
+    final List<Album> albums = new ArrayList<>(albumGroups.keySet());
+    if (albums.size() > 1) {
+      final Map<String, Long> listens = recentListens.get();
+      albums.sort(Comparator.<Album, Boolean>comparing(
+          album -> !album.getTitle().equalsIgnoreCase(query))
+          .thenComparing(Comparator.comparingLong(
+              (Album album) -> listens.getOrDefault(albumGroups.get(album), 0L)).reversed()));
+    }
+    return albums;
+  }
+
+  private String preferredEdition(JSONArray releases, String title) {
+    String bestId = "";
+    int bestRank = -1;
+    if (releases != null) {
+      for (int i = 0; i < releases.length(); i++) {
+        final JSONObject release = releases.optJSONObject(i);
+        if (release != null) {
+          final String id = MusicBrainzMetadata.text(release, "id");
+          final boolean official = "Official".equalsIgnoreCase(
+              MusicBrainzMetadata.text(release, "status"));
+          final boolean matchingTitle = title.equalsIgnoreCase(
+              MusicBrainzMetadata.text(release, "title"));
+          final int rank = (official ? 2 : 0) + (matchingTitle ? 1 : 0);
+          if (MusicBrainzMetadata.isMusicBrainzId(id) && rank > bestRank) {
+            bestId = id;
+            bestRank = rank;
+          }
+        }
+      }
+    }
+    return bestId;
   }
 
   @Override
@@ -127,6 +195,6 @@ public final class MusicBrainzAlbumDataAccessObject implements AlbumSearchDataAc
     final int duration = MusicBrainzMetadata.durationSeconds(track);
     return new Song("musicbrainz:" + id, title, artist, album.getTitle(),
         duration > 0 ? duration : MusicBrainzMetadata.durationSeconds(recording),
-        album.getArtwork());
+        album.getArtwork(), MusicBrainzMetadata.releaseYear(album.getReleaseDate()));
   }
 }

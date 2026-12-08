@@ -1,13 +1,18 @@
 package data_access;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import java.util.logging.Level;
@@ -23,7 +28,9 @@ import org.json.JSONObject;
 /** Retrieves JSON music metadata from the MusicBrainz web service. */
 public final class MusicBrainzClient {
   private static final String SEARCH_URL = "https://musicbrainz.org/ws/2/recording";
+  private static final String ARTIST_URL = "https://musicbrainz.org/ws/2/artist";
   private static final String RELEASE_URL = "https://musicbrainz.org/ws/2/release";
+  private static final String RELEASE_GROUP_URL = "https://musicbrainz.org/ws/2/release-group";
   private static final String USER_AGENT =
       "Musify/1.0 (https://github.com/ryanjin333/Musify)";
   private static final int RESULT_LIMIT = 20;
@@ -33,10 +40,14 @@ public final class MusicBrainzClient {
   private static final Logger LOGGER = Logger.getLogger(MusicBrainzClient.class.getName());
   private static final long RETRY_DELAY = TimeUnit.SECONDS.toNanos(2);
   private static final long MAX_WAIT = TimeUnit.SECONDS.toNanos(5);
+  private static final long SERVICE_COOLDOWN = TimeUnit.SECONDS.toNanos(10);
+  private static final long SEARCH_CACHE_TTL = TimeUnit.MINUTES.toNanos(5);
+  private static final int SEARCH_CACHE_SIZE = 64;
 
   private final OkHttpClient client;
   private final LongSupplier nanoTime;
   private final NanoSleeper sleeper;
+  private final Map<HttpUrl, CachedSearch> searchCache = new LinkedHashMap<>(16, 0.75f, true);
   private long minimumInterval = REQUEST_INTERVAL;
   private boolean hasRequested;
   private long lastRequestFinished;
@@ -73,7 +84,7 @@ public final class MusicBrainzClient {
    * @throws IOException if the request fails or the response is invalid JSON
    */
   public JSONObject searchRecordings(String query) throws IOException {
-    return search(SEARCH_URL, query);
+    return search(SEARCH_URL, query, "recordings");
   }
 
   /**
@@ -84,7 +95,16 @@ public final class MusicBrainzClient {
    * @throws IOException if retrieval fails
    */
   public JSONObject searchReleases(String query) throws IOException {
-    return search(RELEASE_URL, query);
+    return search(RELEASE_URL, query, "releases");
+  }
+
+  JSONObject searchReleaseGroups(String query) throws IOException {
+    return search(RELEASE_GROUP_URL, query, "release-groups");
+  }
+
+  JSONObject searchArtists(String name) throws IOException {
+    return search(ARTIST_URL, "artist:\"" + name.replace("\\", "\\\\")
+        .replace("\"", "\\\"") + "\"", "artists");
   }
 
   /**
@@ -106,13 +126,25 @@ public final class MusicBrainzClient {
     return getJson(url);
   }
 
-  private JSONObject search(String endpoint, String query) throws IOException {
+  private synchronized JSONObject search(String endpoint, String query, String resultField)
+      throws IOException {
     final HttpUrl url = HttpUrl.get(endpoint).newBuilder()
-        .addQueryParameter("query", query)
+        .addEncodedQueryParameter("query", URLEncoder.encode(query, StandardCharsets.UTF_8.name()))
         .addQueryParameter("fmt", "json")
         .addQueryParameter("limit", String.valueOf(RESULT_LIMIT))
         .build();
-    return getJson(url);
+    final CachedSearch cached = searchCache.get(url);
+    if (cached != null && nanoTime.getAsLong() - cached.savedAt < SEARCH_CACHE_TTL) {
+      return new JSONObject(cached.json);
+    }
+    final JSONObject result = getJson(url);
+    if (result.optJSONArray(resultField) != null) {
+      searchCache.put(url, new CachedSearch(result.toString(), nanoTime.getAsLong()));
+      if (searchCache.size() > SEARCH_CACHE_SIZE) {
+        searchCache.remove(searchCache.keySet().iterator().next());
+      }
+    }
+    return result;
   }
 
   private synchronized JSONObject getJson(HttpUrl url) throws IOException {
@@ -133,6 +165,10 @@ public final class MusicBrainzClient {
         }
         final boolean retry = attempt == 1 && delay > 0 && delay <= MAX_WAIT
             && !Thread.currentThread().isInterrupted();
+        if (attempt > 1 && exception instanceof HttpFailure
+            && ((HttpFailure) exception).status == 503) {
+          minimumInterval = Math.max(minimumInterval, SERVICE_COOLDOWN);
+        }
         LOGGER.log(Level.WARNING, "MusicBrainz {0}: attempt {1}, {2} ms, {3}; {4}",
             new Object[]{url.encodedPath(), attempt,
                 TimeUnit.NANOSECONDS.toMillis(nanoTime.getAsLong() - started),
@@ -185,7 +221,10 @@ public final class MusicBrainzClient {
           return 0;
       }
     }
-    return exception instanceof SocketTimeoutException || exception instanceof SocketException
+    final boolean callTimedOut = exception instanceof InterruptedIOException
+        && "timeout".equalsIgnoreCase(exception.getMessage());
+    return callTimedOut || exception instanceof SocketTimeoutException
+        || exception instanceof SocketException
         || exception instanceof UnknownHostException ? RETRY_DELAY : 0;
   }
 
@@ -213,8 +252,8 @@ public final class MusicBrainzClient {
     }
     if (hasRequested) {
       final long remaining = minimumInterval - (nanoTime.getAsLong() - lastRequestFinished);
-      if (remaining > MAX_WAIT) {
-        throw new IOException("MusicBrainz requested a longer cooldown. Please try later.");
+      if (remaining > 0 && minimumInterval > MAX_WAIT) {
+        throw new IOException("MusicBrainz is cooling down after a service failure.");
       }
       if (remaining > 0) {
         try {
@@ -224,6 +263,16 @@ public final class MusicBrainzClient {
           throw new IOException("MusicBrainz request was interrupted.", exception);
         }
       }
+    }
+  }
+
+  private static final class CachedSearch {
+    private final String json;
+    private final long savedAt;
+
+    CachedSearch(String json, long savedAt) {
+      this.json = json;
+      this.savedAt = savedAt;
     }
   }
 

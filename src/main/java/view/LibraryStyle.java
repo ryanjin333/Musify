@@ -57,6 +57,33 @@ public final class LibraryStyle {
     return label;
   }
 
+  static JTextField searchField(String accessibleName) {
+    final JTextField field = new JTextField() {
+      @Override
+      protected void paintComponent(Graphics graphics) {
+        fillRounded(graphics, getWidth(), getHeight(), getBackground());
+        super.paintComponent(graphics);
+      }
+    };
+    field.setOpaque(false);
+    field.setPreferredSize(new Dimension(0, 30));
+    field.setFont(field.getFont().deriveFont(13f));
+    field.setBackground(CANVAS);
+    field.setForeground(TEXT);
+    field.setCaretColor(TEXT);
+    field.setSelectionColor(MUTED);
+    field.setSelectedTextColor(CANVAS);
+    field.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
+    field.getAccessibleContext().setAccessibleName(accessibleName);
+    return field;
+  }
+
+  static String artistAndYear(String artist, String releaseDate) {
+    final int separator = releaseDate.indexOf('-');
+    final String year = separator < 0 ? releaseDate : releaseDate.substring(0, separator);
+    return year.matches("[0-9]{4}") ? artist + " · " + year : artist;
+  }
+
   static JPanel panel(LayoutManager layout, Color fill) {
     final JPanel panel = new JPanel(layout) {
       @Override

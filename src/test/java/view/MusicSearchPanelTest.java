@@ -16,7 +16,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import javax.swing.JComboBox;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
@@ -108,6 +107,47 @@ class MusicSearchPanelTest {
   }
 
   @Test
+  void typingWhileSearchingKeepsOnlyTheLatestQuery() throws Exception {
+    final CountDownLatch entered = new CountDownLatch(1);
+    final CountDownLatch release = new CountDownLatch(1);
+    final CountDownLatch presented = new CountDownLatch(1);
+    final AtomicInteger calls = new AtomicInteger();
+    createPanel((query, mode) -> {
+      if (calls.incrementAndGet() == 1) {
+        entered.countDown();
+        awaitRelease(release);
+      }
+      return Collections.singletonList(song(query));
+    });
+    try {
+      SwingUtilities.invokeAndWait(() -> {
+        model.addListener(event -> {
+          if (model.getStatus() == SearchViewModel.Status.RESULTS) {
+            presented.countDown();
+          }
+        });
+        findTextField(panel).setText("Old");
+      });
+      assertTrue(entered.await(WAIT_SECONDS, TimeUnit.SECONDS));
+      SwingUtilities.invokeAndWait(() -> {
+        final JTextField input = findTextField(panel);
+        assertTrue(input.isEnabled());
+        input.setText("New");
+        input.setText("Newest");
+        assertEquals(SearchViewModel.Status.IDLE, model.getStatus());
+      });
+    } finally {
+      release.countDown();
+    }
+    assertTrue(presented.await(WAIT_SECONDS, TimeUnit.SECONDS));
+    awaitCompletion();
+    SwingUtilities.invokeAndWait(() -> {
+      assertEquals(2, calls.get());
+      assertEquals("Newest", model.getSongs().get(0).getTitle());
+    });
+  }
+
+  @Test
   void releasesWorkerAndReportsUnexpectedFailure() throws Exception {
     createPanel((query, mode) -> {
       throw new IllegalStateException("Unexpected failure");
@@ -122,26 +162,22 @@ class MusicSearchPanelTest {
   }
 
   @Test
-  void submitsSelectedArtistMode() throws Exception {
+  void submitsTitleAndArtistFromOneField() throws Exception {
     createPanel((query, mode) -> {
-      assertEquals("Frank Ocean", query);
-      assertEquals(SearchMode.ARTIST, mode);
+      assertEquals("Nights Frank Ocean", query);
+      assertEquals(SearchMode.ALL, mode);
       return Collections.singletonList(song("Nights"));
     });
     SwingUtilities.invokeAndWait(() -> {
-      final JComboBox<?> selector = findModeSelector(panel);
-      assertNotNull(selector);
-      selector.setSelectedItem(SearchMode.ARTIST);
-      panel.submitSearch("Frank Ocean");
-      assertFalse(selector.isEnabled());
+      final JTextField input = findTextField(panel);
+      assertNotNull(input);
+      input.setText("Nights Frank Ocean");
+      input.postActionEvent();
     });
     awaitCompletion();
     SwingUtilities.invokeAndWait(() -> {
       assertEquals(SearchViewModel.Status.RESULTS, model.getStatus());
       assertEquals("Nights", model.getSongs().get(0).getTitle());
-      final JComboBox<?> selector = findModeSelector(panel);
-      assertNotNull(selector);
-      assertTrue(selector.isEnabled());
     });
   }
 
@@ -175,21 +211,6 @@ class MusicSearchPanelTest {
     return null;
   }
 
-  private JComboBox<?> findModeSelector(Container parent) {
-    for (Component child : parent.getComponents()) {
-      if (child instanceof JComboBox<?>) {
-        return (JComboBox<?>) child;
-      }
-      if (child instanceof Container) {
-        final JComboBox<?> found = findModeSelector((Container) child);
-        if (found != null) {
-          return found;
-        }
-      }
-    }
-    return null;
-  }
-
   private void createPanel(SearchDataAccessInterface source) throws Exception {
     SwingUtilities.invokeAndWait(() -> {
       model = new SearchViewModel();
@@ -197,7 +218,7 @@ class MusicSearchPanelTest {
       final SearchController controller = new SearchController(new SearchInteractor(source,
           presenter));
       panel = new MusicSearchPanel(controller, model, new CoverArtwork(() -> { }),
-          selected -> { }, () -> { });
+          selected -> { });
     });
   }
 

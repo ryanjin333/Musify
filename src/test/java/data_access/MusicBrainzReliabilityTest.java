@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.net.SocketTimeoutException;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -90,6 +91,46 @@ class MusicBrainzReliabilityTest {
   }
 
   @Test
+  void skipsRequestsDuringCooldownAfterTwoServiceFailures() throws IOException {
+    final MusicBrainzClient client = client(chain -> calls.incrementAndGet() <= 2
+        ? response(chain, 503, "1", "Unavailable") : response(chain, 200, null, "{}"));
+
+    assertThrows(IOException.class, () -> client.searchRecordings("Song"));
+    assertThrows(IOException.class, () -> client.searchReleases("Album"));
+    assertEquals(2, calls.get());
+    clock.addAndGet(TimeUnit.SECONDS.toNanos(10));
+    client.searchReleases("Album");
+    assertEquals(3, calls.get());
+  }
+
+  @Test
+  void reusesRecentSuccessfulSearchesDuringCooldown() throws IOException {
+    final MusicBrainzClient client = client(chain -> calls.incrementAndGet() == 1
+        ? response(chain, 200, null, "{\"recordings\":[]}")
+        : response(chain, 503, "30", "Unavailable"));
+
+    client.searchRecordings("Song");
+    assertThrows(IOException.class, () -> client.searchRecordings("Another song"));
+    assertTrue(client.searchRecordings("Song").has("recordings"));
+    assertEquals(2, calls.get());
+
+    clock.addAndGet(TimeUnit.MINUTES.toNanos(5));
+    assertThrows(IOException.class, () -> client.searchRecordings("Song"));
+    assertEquals(3, calls.get());
+  }
+
+  @Test
+  void doesNotCacheAResponseWithoutSearchResults() throws IOException {
+    final MusicBrainzClient client = client(chain -> calls.incrementAndGet() == 1
+        ? response(chain, 200, null, "{}")
+        : response(chain, 200, null, "{\"recordings\":[]}"));
+
+    client.searchRecordings("Song");
+    assertTrue(client.searchRecordings("Song").has("recordings"));
+    assertEquals(2, calls.get());
+  }
+
+  @Test
   void doesNotRetryPermanentHttpFailure() {
     final MusicBrainzClient client = client(chain -> {
       calls.incrementAndGet();
@@ -109,6 +150,19 @@ class MusicBrainzReliabilityTest {
     assertThrows(IOException.class, () -> client.searchRecordings("Song"));
     assertEquals(1, calls.get());
     assertTrue(sleeps.isEmpty());
+  }
+
+  @Test
+  void retriesOkHttpCallTimeoutOnce() throws IOException {
+    final MusicBrainzClient client = client(chain -> {
+      if (calls.incrementAndGet() == 1) {
+        throw new InterruptedIOException("timeout");
+      }
+      return response(chain, 200, null, "{}");
+    });
+    client.searchRecordings("Song");
+    assertEquals(2, calls.get());
+    assertEquals(TimeUnit.SECONDS.toNanos(2), sleeps.get(0).longValue());
   }
 
   @Test
