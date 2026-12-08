@@ -92,7 +92,7 @@ final class SongRow extends JPanel implements ListCellRenderer<Song> {
         artist.setText(song.getArtist());
         album.setText(song.getAlbum());
         duration.setHorizontalAlignment(SwingConstants.TRAILING);
-        duration.setText(formatTime(song.getDurationSeconds()));
+        duration.setText(formatDuration(song.getDurationSeconds()));
         cover.setIcon(artwork.icon(song.getArtwork(), COVER_SIZE));
         return this;
     }
@@ -107,6 +107,10 @@ final class SongRow extends JPanel implements ListCellRenderer<Song> {
             rounded.dispose();
         }
         super.paintComponent(graphics);
+    }
+
+    static String formatDuration(int seconds) {
+        return seconds > 0 ? formatTime(seconds) : "—";
     }
 
     static String formatTime(int seconds) {

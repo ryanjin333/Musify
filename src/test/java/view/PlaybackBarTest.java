@@ -1,0 +1,135 @@
+package view;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import entity.Song;
+import java.awt.Component;
+import java.awt.Container;
+import java.util.Arrays;
+import java.util.Collections;
+import javax.swing.JButton;
+import javax.swing.JLabel;
+import javax.swing.JSlider;
+import javax.swing.SwingUtilities;
+import org.junit.jupiter.api.Test;
+
+/** Verifies simulated playback controls for recordings with incomplete metadata. */
+class PlaybackBarTest {
+  private static final Song UNKNOWN = new Song("musicbrainz:unknown", "Unknown length",
+      "Artist", "Album", 0, null);
+  private static final Song KNOWN = new Song("musicbrainz:known", "Known length",
+      "Artist", "Album", 184, null);
+
+  @Test
+  void distinguishesUnknownDurationFromZeroElapsedTime() {
+    assertEquals("—", SongRow.formatDuration(0));
+    assertEquals("—", SongRow.formatDuration(-1));
+    assertEquals("3:04", SongRow.formatDuration(184));
+    assertEquals("0:00", SongRow.formatTime(0));
+  }
+
+  @Test
+  void unknownDurationDisablesTimedControlsButAllowsNextTrack() throws Exception {
+    SwingUtilities.invokeAndWait(() -> {
+      final PlaybackBar player = new PlaybackBar(new CoverArtwork(() -> { }));
+      try {
+        player.play(Arrays.asList(UNKNOWN, KNOWN), 0);
+        assertFalse(button(player, "Duration unavailable").isEnabled());
+        assertFalse(slider(player).isEnabled());
+        assertTrue(hasLabel(player, "—"));
+        final JButton next = button(player, "Next song");
+        assertTrue(next.isEnabled());
+        next.doClick(0);
+        assertTrue(button(player, "Pause demo").isEnabled());
+        assertTrue(slider(player).isEnabled());
+        assertEquals(184, slider(player).getMaximum());
+        assertTrue(hasLabel(player, "3:04"));
+      } finally {
+        player.clear();
+      }
+    });
+  }
+
+  @Test
+  void selectingUnknownTrackStopsPreviouslyRunningDemo() throws Exception {
+    SwingUtilities.invokeAndWait(() -> {
+      final PlaybackBar player = new PlaybackBar(new CoverArtwork(() -> { }));
+      try {
+        player.play(Arrays.asList(KNOWN, UNKNOWN), 0);
+        assertTrue(button(player, "Pause demo").isEnabled());
+        button(player, "Next song").doClick(0);
+        assertFalse(button(player, "Duration unavailable").isEnabled());
+        assertFalse(slider(player).isEnabled());
+        assertTrue(button(player, "Previous song").isEnabled());
+        button(player, "Previous song").doClick(0);
+        assertTrue(button(player, "Pause demo").isEnabled());
+        player.play(Collections.singletonList(UNKNOWN), 0);
+        assertFalse(button(player, "Next song").isEnabled());
+        assertFalse(button(player, "Previous song").isEnabled());
+      } finally {
+        player.clear();
+      }
+    });
+  }
+
+  private JButton button(Container parent, String name) {
+    final JButton result = findButton(parent, name);
+    if (result == null) {
+      throw new AssertionError("Missing playback button: " + name);
+    }
+    return result;
+  }
+
+  private JButton findButton(Container parent, String name) {
+    for (Component child : parent.getComponents()) {
+      if (child instanceof JButton
+          && name.equals(child.getAccessibleContext().getAccessibleName())) {
+        return (JButton) child;
+      }
+      if (child instanceof Container) {
+        final JButton result = findButton((Container) child, name);
+        if (result != null) {
+          return result;
+        }
+      }
+    }
+    return null;
+  }
+
+  private JSlider slider(Container parent) {
+    final JSlider result = findSlider(parent);
+    if (result == null) {
+      throw new AssertionError("Missing playback timeline");
+    }
+    return result;
+  }
+
+  private JSlider findSlider(Container parent) {
+    for (Component child : parent.getComponents()) {
+      if (child instanceof JSlider) {
+        return (JSlider) child;
+      }
+      if (child instanceof Container) {
+        final JSlider result = findSlider((Container) child);
+        if (result != null) {
+          return result;
+        }
+      }
+    }
+    return null;
+  }
+
+  private boolean hasLabel(Container parent, String text) {
+    for (Component child : parent.getComponents()) {
+      if (child instanceof JLabel && text.equals(((JLabel) child).getText())) {
+        return true;
+      }
+      if (child instanceof Container && hasLabel((Container) child, text)) {
+        return true;
+      }
+    }
+    return false;
+  }
+}
