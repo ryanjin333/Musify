@@ -108,6 +108,10 @@ public final class MusicBrainzSearchDataAccessObject implements SearchDataAccess
 
   /** Finds video links for a saved song, including older entries without a recording ID. */
   public List<String> lookupSongVideoLinks(Song song) throws IOException {
+    final String sampleVideo = SampleSongs.youtubeVideo(song.getId());
+    if (sampleVideo != null) {
+      return Collections.singletonList("https://www.youtube.com/watch?v=" + sampleVideo);
+    }
     if (song.getId().startsWith(SONG_ID_PREFIX)) {
       return client.lookupRecordingLinks(song.getId().substring(SONG_ID_PREFIX.length()));
     }

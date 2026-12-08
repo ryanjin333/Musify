@@ -6,6 +6,7 @@ import java.net.URI;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 public final class SampleSongs {
   private static final Album CASE_STUDY = new Album("Daniel Caesar", "CASE STUDY 01",
@@ -73,6 +74,21 @@ public final class SampleSongs {
       TAKE_TIME.song("heartbreak-anniversary", "Heartbreak Anniversary", 198),
       TAKE_TIME.song("like-i-want-you", "Like I Want You", 225),
       TAKE_TIME.song("favorite-mistake", "Favorite Mistake", 173)));
+
+  private static final Map<String, String> YOUTUBE_VIDEOS = Map.of(
+      "sample:cyanide", "Jnm3ukzmJe4",
+      "sample:pink-white", "9cHbvRUALrc",
+      "sample:her-way", "Ih2MS-j-xNg",
+      "sample:nights", "Fx3b85eDQvw",
+      "sample:entropy", "CLx631jSEug",
+      "sample:vampire", "WIGilAUVeq0",
+      "sample:favorite-mistake", "ujM1xqfdXpU",
+      "sample:understand", "xI_FMutRZX8",
+      "sample:earfquake", "HmAsUQEFYGI");
+
+  static String youtubeVideo(String songId) {
+    return YOUTUBE_VIDEOS.get(songId);
+  }
 
   private SampleSongs() {
   }

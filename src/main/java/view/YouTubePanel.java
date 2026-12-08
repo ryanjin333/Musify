@@ -203,6 +203,7 @@ final class YouTubePanel extends JPanel {
       final String page = "http://127.0.0.1:" + server.getAddress().getPort()
           + "/player?video=" + id;
       Platform.runLater(() -> {
+        Platform.setImplicitExit(false);
         final WebView view = new WebView();
         view.setContextMenuEnabled(false);
         browser.setScene(new Scene(view));
