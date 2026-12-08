@@ -1,0 +1,150 @@
+package view;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import entity.Playlist;
+import entity.Song;
+import interface_adapter.playlist.PlaylistController;
+import interface_adapter.playlist.PlaylistPresenter;
+import interface_adapter.playlist.PlaylistViewModel;
+import interface_adapter.search.SearchController;
+import interface_adapter.search.SearchPresenter;
+import interface_adapter.search.SearchViewModel;
+import interface_adapter.shuffle.ShuffleController;
+import java.awt.Component;
+import java.awt.Container;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
+import javax.swing.JButton;
+import javax.swing.JList;
+import javax.swing.SwingUtilities;
+import org.junit.jupiter.api.Test;
+import use_case.playlist.PlaylistDataAccessInterface;
+import use_case.playlist.PlaylistInteractor;
+import use_case.search.SearchInteractor;
+
+/** Verifies that a search result can be added through the real playlist view and use case. */
+class SearchPlaylistViewIntegrationTest {
+  @Test
+  void addsSelectedSearchResultToCurrentPlaylistAndClearsSearchOnSignOut() throws Exception {
+    final Playlist first = new Playlist("First", Collections.emptyList());
+    final Playlist second = new Playlist("Second", Collections.emptyList());
+    final TestStorage storage = new TestStorage(first, second);
+    final Song discovered = new Song("musicbrainz:test", "Discovered", "Artist", "Album", 180,
+        null);
+    final SearchViewModel searchModel = new SearchViewModel();
+    final CountDownLatch readyToAdd = new CountDownLatch(1);
+    final PlaylistView[] view = new PlaylistView[1];
+    SwingUtilities.invokeAndWait(() -> {
+      final PlaylistViewModel playlistModel = new PlaylistViewModel();
+      final PlaylistPresenter playlistPresenter = new PlaylistPresenter(playlistModel);
+      final PlaylistController playlistController = new PlaylistController(
+          new PlaylistInteractor(storage, playlistPresenter));
+      final ShuffleController shuffleController = new ShuffleController(
+          (username, playlistId) -> { });
+      final SearchController searchController = new SearchController(new SearchInteractor(
+          (query, mode) -> Collections.singletonList(discovered),
+          new SearchPresenter(searchModel, SwingUtilities::invokeLater)));
+      view[0] = new PlaylistView(playlistController, shuffleController, playlistModel,
+          Collections.emptyList(), searchController, searchModel);
+      view[0].loadPlaylists("owner");
+      findButton(view[0], "Add song").doClick();
+      findButton(view[0], "Search music").doClick();
+      final MusicSearchPanel panel = find(view[0], MusicSearchPanel.class, item -> true);
+      final JButton add = findButton(panel, "Add to playlist");
+      final JList<?> results = find(panel, JList.class, item -> true);
+      final JList<?> playlists = find(view[0], JList.class, item ->
+          item.getModel().getSize() == 2
+              && item.getModel().getElementAt(0) instanceof PlaylistViewModel.Entry);
+      add.addPropertyChangeListener("enabled", event -> {
+        if (add.isEnabled()) {
+          readyToAdd.countDown();
+        }
+      });
+      searchModel.addListener(event -> {
+        if (searchModel.getStatus() == SearchViewModel.Status.RESULTS) {
+          results.setSelectedIndex(0);
+        }
+      });
+      panel.submitSearch("Discovered");
+      // Switch playlists before the queued presenter update can run on the EDT.
+      playlists.setSelectedIndex(1);
+    });
+    assertTrue(readyToAdd.await(5, TimeUnit.SECONDS), "Search result never became selectable");
+    SwingUtilities.invokeAndWait(() -> {
+      final MusicSearchPanel panel = find(view[0], MusicSearchPanel.class, item -> true);
+      findButton(panel, "Add to playlist").doClick();
+      assertTrue(storage.findAll("owner").get(0).getTracks().isEmpty());
+      final List<Song> tracks = storage.findAll("owner").get(1).getTracks();
+      assertEquals(1, tracks.size());
+      assertEquals(discovered.getId(), tracks.get(0).getId());
+      view[0].clearSession();
+      assertEquals(SearchViewModel.Status.IDLE, searchModel.getStatus());
+      assertTrue(searchModel.getSongs().isEmpty());
+    });
+  }
+
+  private static JButton findButton(Container parent, String text) {
+    return find(parent, JButton.class, button -> text.equals(button.getText()));
+  }
+
+  private static <T extends Component> T find(Container parent, Class<T> type,
+      Predicate<T> condition) {
+    final T found = findOrNull(parent, type, condition);
+    assertNotNull(found, "Expected component was not found: " + type.getSimpleName());
+    return found;
+  }
+
+  private static <T extends Component> T findOrNull(Container parent, Class<T> type,
+      Predicate<T> condition) {
+    for (Component child : parent.getComponents()) {
+      if (type.isInstance(child) && condition.test(type.cast(child))) {
+        return type.cast(child);
+      }
+      if (child instanceof Container) {
+        final T found = findOrNull((Container) child, type, condition);
+        if (found != null) {
+          return found;
+        }
+      }
+    }
+    return null;
+  }
+
+  private static final class TestStorage implements PlaylistDataAccessInterface {
+    private final List<Playlist> playlists;
+
+    TestStorage(Playlist first, Playlist second) {
+      playlists = new ArrayList<>(Arrays.asList(first, second));
+    }
+
+    @Override
+    public List<Playlist> findAll(String username) {
+      return new ArrayList<>(playlists);
+    }
+
+    @Override
+    public void save(String username, Playlist playlist) {
+      for (int i = 0; i < playlists.size(); i++) {
+        if (playlists.get(i).getId().equals(playlist.getId())) {
+          playlists.set(i, playlist);
+          return;
+        }
+      }
+      playlists.add(playlist);
+    }
+
+    @Override
+    public void delete(String username, UUID playlistId) {
+      playlists.removeIf(playlist -> playlist.getId().equals(playlistId));
+    }
+  }
+}

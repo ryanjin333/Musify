@@ -1,0 +1,34 @@
+@startuml
+title Song search - View model states
+hide empty description
+[*] --> IDLE
+state IDLE : query/results cleared
+state LOADING : previous results cleared
+state RESULTS : nonempty song list
+state EMPTY : successful empty list
+state ERROR : error message, no results
+
+IDLE --> LOADING : submit [worker == null]
+RESULTS --> LOADING : submit [worker == null]
+EMPTY --> LOADING : submit [worker == null]
+ERROR --> LOADING : submit [worker == null]
+LOADING --> RESULTS : successful response [songs found]
+LOADING --> EMPTY : successful response [no matches]
+LOADING --> ERROR : validation / API / worker failure
+LOADING --> IDLE : reset
+RESULTS --> IDLE : reset
+EMPTY --> IDLE : reset
+ERROR --> IDLE : reset
+
+note right of IDLE
+  Late outcomes are ignored outside LOADING.
+  A reset does not release an outstanding worker.
+  Search controls remain disabled until done().
+end note
+note bottom of LOADING
+  The worker reservation is separate from model status.
+  All submissions are ignored while worker != null,
+  even after a reset or a presenter update.
+  done() releases the worker, not the model transition.
+end note
+@enduml

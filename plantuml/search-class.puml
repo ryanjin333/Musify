@@ -1,91 +1,98 @@
 @startuml
-title Song search backend - Class dependencies
+title Song search - Class dependencies
 skinparam classAttributeIconSize 0
 hide empty members
 
-package "Entities" {
-  class Song {
-    -id: String
-    -title: String
-    -artist: String
-    -album: String
-    -durationSeconds: int
-    -artwork: URI
+package "View / framework" {
+  class PlaylistView
+  class MusicSearchPanel {
+    ~submitSearch(text: String): void
+    ~resetSearch(): void
+  }
+  class SwingWorker <<framework>>
+  class AppBuilder
+}
+package "Interface adapters" {
+  class SearchController {
+    +search(query: String, mode: SearchMode): void
+  }
+  class SearchPresenter {
+    -dispatch: Consumer<Runnable>
+    +prepareSuccessView(outputData: SearchOutputData): void
+    +prepareFailView(error: String): void
+  }
+  class SearchViewModel {
+    -status: Status
+    -songs: List<Song>
+    +beginSearch(searchText: String): void
+    +reset(): void
   }
 }
-
 package "Use cases" {
   interface SearchInputBoundary {
     +execute(inputData: SearchInputData): void
   }
-  class SearchInputData {
-    -query: String
+  interface SearchOutputBoundary
+  interface SearchDataAccessInterface {
+    +searchSongs(query: String, mode: SearchMode): List<Song>
   }
   class SearchInteractor {
     +execute(inputData: SearchInputData): void
   }
-  interface SearchDataAccessInterface {
-    +searchSongs(query: String): List<Song>
-  }
-  interface SearchOutputBoundary {
-    +prepareSuccessView(outputData: SearchOutputData): void
-    +prepareFailView(error: String): void
+  class SearchInputData {
+    -query: String
+    -mode: SearchMode
   }
   class SearchOutputData {
     -query: String
     -songs: List<Song>
   }
-  class SearchException
-
-  SearchInteractor ..|> SearchInputBoundary
-  SearchInputBoundary ..> SearchInputData
-  SearchInteractor ..> SearchInputData
-  SearchInteractor --> SearchDataAccessInterface
-  SearchInteractor --> SearchOutputBoundary
-  SearchInteractor ..> SearchOutputData
-  SearchInteractor ..> SearchException : catches
-  SearchOutputBoundary ..> SearchOutputData
-  SearchDataAccessInterface ..> SearchException : throws
-  SearchDataAccessInterface ..> Song : returns
-  SearchOutputData --> "0..*" Song : results
-}
-
-package "Data access (outer layer)" {
-  class MusicBrainzSearchDataAccessObject {
-    +searchSongs(query: String): List<Song>
+  enum SearchMode {
+    ALL
+    TITLE
+    ARTIST
   }
+  class SearchException
+}
+package "Data access / external" {
+  class MusicBrainzSearchDataAccessObject
   class MusicBrainzClient {
     +searchRecordings(query: String): JSONObject
   }
   class MusicBrainzMetadata <<utility>>
-  MusicBrainzSearchDataAccessObject ..|> SearchDataAccessInterface
-  MusicBrainzSearchDataAccessObject --> MusicBrainzClient
-  MusicBrainzSearchDataAccessObject ..> MusicBrainzMetadata
-  MusicBrainzSearchDataAccessObject ..> Song : creates
-  MusicBrainzSearchDataAccessObject ..> SearchException : translates failures
 }
+class Song <<entity>>
 
-package "External libraries and service" {
-  class OkHttpClient <<library>>
-  class JSONObject <<library>>
-  class "MusicBrainz web service" as API <<external service>>
-  MusicBrainzClient --> OkHttpClient
-  MusicBrainzClient ..> JSONObject
-  MusicBrainzMetadata ..> JSONObject
-  MusicBrainzSearchDataAccessObject ..> JSONObject
-  OkHttpClient ..> API : HTTPS
-}
-
-note bottom of SearchOutputBoundary
-  PR 2: output captured by test implementations.
-  Production controller, presenter and Swing view
-  will be added in PR 3.
-end note
+PlaylistView --> MusicSearchPanel
+MusicSearchPanel --> SearchController
+MusicSearchPanel --> SearchViewModel
+MusicSearchPanel --> SwingWorker
+SearchController --> SearchInputBoundary
+SearchController ..> SearchInputData
+SearchInteractor ..|> SearchInputBoundary
+SearchInteractor --> SearchDataAccessInterface
+SearchInteractor --> SearchOutputBoundary
+SearchInteractor ..> SearchOutputData
+SearchInputData --> SearchMode
+SearchDataAccessInterface ..> SearchMode
+SearchDataAccessInterface ..> SearchException
+SearchOutputData --> "0..*" Song
+SearchPresenter ..|> SearchOutputBoundary
+SearchPresenter --> SearchViewModel
+SearchViewModel --> "0..*" Song
+MusicBrainzSearchDataAccessObject ..|> SearchDataAccessInterface
+MusicBrainzSearchDataAccessObject --> MusicBrainzClient
+MusicBrainzSearchDataAccessObject ..> MusicBrainzMetadata
+MusicBrainzSearchDataAccessObject ..> Song
+AppBuilder ..> PlaylistView : constructs
+AppBuilder ..> SearchPresenter : wires dispatcher
+AppBuilder ..> MusicBrainzSearchDataAccessObject : constructs
 
 legend bottom
   Solid arrow: stored reference or association
   Dashed arrow: dependency
-  Dashed hollow triangle: implements interface
-  Focused diagram: unrelated members omitted.
+  Dashed hollow triangle: interface realization
+  Focused diagram; other members and library types omitted.
+  AppBuilder creates and connects all search components.
 endlegend
 @enduml
