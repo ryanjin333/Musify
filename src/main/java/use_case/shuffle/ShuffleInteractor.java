@@ -1,77 +1,103 @@
 package use_case.shuffle;
 
-import entity.Playlist;
-import entity.Song;
-import use_case.StorageException;
-import use_case.playlist.PlaylistDataAccessInterface;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
+import java.util.Objects;
 import java.util.Random;
-import java.util.UUID;
 
-/**
- * Randomizes song order in user's selected playlist.
- */
-public class ShuffleInteractor implements ShuffleInputBoundary {
-    private final PlaylistDataAccessInterface dataAccessObject;
-    private final ShuffleOutputBoundary presenter;
-    private final Random random;
+/** Chooses playback indices without modifying a playlist or its storage. */
+public final class ShuffleInteractor implements ShuffleInputBoundary {
+  private final Random random;
+  private final List<Integer> order = new ArrayList<>();
+  private int size;
+  private int current = -1;
+  private int position;
+  private boolean enabled;
 
-    public ShuffleInteractor(
-            PlaylistDataAccessInterface dataAccessObject,
-            ShuffleOutputBoundary presenter) {
-        this(dataAccessObject, presenter, new Random());
+  public ShuffleInteractor() {
+    this(new Random());
+  }
+
+  public ShuffleInteractor(Random random) {
+    this.random = Objects.requireNonNull(random);
+  }
+
+  @Override
+  public void start(int size, int current, boolean enabled) {
+    if (size < 1 || current < 0 || current >= size) {
+      throw new IllegalArgumentException("Invalid playback queue or starting index.");
     }
+    this.size = size;
+    this.current = current;
+    this.enabled = enabled;
+    rebuildOrder();
+  }
 
-    public ShuffleInteractor(
-            PlaylistDataAccessInterface dataAccessObject,
-            ShuffleOutputBoundary presenter,
-            Random random) {
-        this.dataAccessObject = dataAccessObject;
-        this.presenter = presenter;
-        this.random = random;
+  @Override
+  public void setEnabled(boolean enabled) {
+    if (this.enabled != enabled) {
+      this.enabled = enabled;
+      rebuildOrder();
     }
+  }
 
-    @Override
-    public void execute(String username, UUID playlistId) {
-        try {
-            final Optional<Playlist> selectedPlaylist =
-                    dataAccessObject.findAll(username).stream()
-                            .filter(playlist -> playlist.getId().equals(playlistId))
-                            .findFirst();
-
-            if (!selectedPlaylist.isPresent()) {
-                presenter.prepareFailView("Playlist no longer exists.");
-                return;
-            }
-
-            final Playlist playlist = selectedPlaylist.get();
-
-            if (playlist.getTracks().size() < 2) {
-                presenter.prepareFailView(
-                        "A playlist needs at least two songs to be shuffled.");
-                return;
-            }
-
-            final List<Song> shuffledTracks =
-                    new ArrayList<>(playlist.getTracks());
-
-            Collections.shuffle(shuffledTracks, random);
-
-            final Playlist shuffledPlaylist =
-                    playlist.withTracks(shuffledTracks);
-
-            dataAccessObject.save(username, shuffledPlaylist);
-
-            presenter.prepareSuccessView(
-                    dataAccessObject.findAll(username),
-                    shuffledPlaylist.getId());
-        } catch (StorageException exception) {
-            presenter.prepareFailView(
-                    "Could not access your saved playlists. Please check Musify's data folder.");
+  private void rebuildOrder() {
+    order.clear();
+    position = 0;
+    if (current < 0) {
+      return;
+    }
+    if (enabled) {
+      for (int i = 0; i < size; i++) {
+        if (i != current) {
+          order.add(i);
         }
+      }
+      Collections.shuffle(order, random);
+      order.add(0, current);
+    } else {
+      for (int i = 0; i < size; i++) {
+        order.add(i);
+      }
+      position = current;
     }
+  }
+
+  @Override
+  public boolean hasNext() {
+    return current >= 0 && position + 1 < order.size();
+  }
+
+  @Override
+  public boolean hasPrevious() {
+    return current >= 0 && position > 0;
+  }
+
+  @Override
+  public int next() {
+    if (!hasNext()) {
+      return -1;
+    }
+    current = order.get(++position);
+    return current;
+  }
+
+  @Override
+  public int previous() {
+    if (!hasPrevious()) {
+      return -1;
+    }
+    current = order.get(--position);
+    return current;
+  }
+
+  @Override
+  public void clear() {
+    size = 0;
+    current = -1;
+    position = 0;
+    enabled = false;
+    order.clear();
+  }
 }

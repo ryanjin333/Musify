@@ -5,15 +5,20 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import entity.Song;
+import interface_adapter.shuffle.ShuffleController;
 import java.awt.Component;
 import java.awt.Container;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Random;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JSlider;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
+import use_case.shuffle.ShuffleInteractor;
 
 /** Verifies simulated playback controls for recordings with incomplete metadata. */
 class PlaybackBarTest {
@@ -33,9 +38,10 @@ class PlaybackBarTest {
   @Test
   void unknownDurationDisablesTimedControlsButAllowsNextTrack() throws Exception {
     SwingUtilities.invokeAndWait(() -> {
-      final PlaybackBar player = new PlaybackBar(new CoverArtwork(() -> { }));
+      final PlaybackBar player = new PlaybackBar(new CoverArtwork(() -> { }),
+          new ShuffleController(new ShuffleInteractor()));
       try {
-        player.play(Arrays.asList(UNKNOWN, KNOWN), 0);
+        player.play(Arrays.asList(UNKNOWN, KNOWN), 0, false);
         assertFalse(button(player, "Duration unavailable").isEnabled());
         assertFalse(slider(player).isEnabled());
         assertTrue(hasLabel(player, "—"));
@@ -55,9 +61,10 @@ class PlaybackBarTest {
   @Test
   void selectingUnknownTrackStopsPreviouslyRunningDemo() throws Exception {
     SwingUtilities.invokeAndWait(() -> {
-      final PlaybackBar player = new PlaybackBar(new CoverArtwork(() -> { }));
+      final PlaybackBar player = new PlaybackBar(new CoverArtwork(() -> { }),
+          new ShuffleController(new ShuffleInteractor()));
       try {
-        player.play(Arrays.asList(KNOWN, UNKNOWN), 0);
+        player.play(Arrays.asList(KNOWN, UNKNOWN), 0, false);
         assertTrue(button(player, "Pause demo").isEnabled());
         button(player, "Next song").doClick(0);
         assertFalse(button(player, "Duration unavailable").isEnabled());
@@ -65,13 +72,66 @@ class PlaybackBarTest {
         assertTrue(button(player, "Previous song").isEnabled());
         button(player, "Previous song").doClick(0);
         assertTrue(button(player, "Pause demo").isEnabled());
-        player.play(Collections.singletonList(UNKNOWN), 0);
+        player.play(Collections.singletonList(UNKNOWN), 0, false);
         assertFalse(button(player, "Next song").isEnabled());
         assertFalse(button(player, "Previous song").isEnabled());
       } finally {
         player.clear();
       }
     });
+  }
+
+  @Test
+  void togglingShuffleKeepsCurrentProgressAndNextUsesRandomOrder() throws Exception {
+    SwingUtilities.invokeAndWait(() -> {
+      final Song third = new Song("three", "Third", "Artist", "Album", 60, null);
+      final PlaybackBar player = new PlaybackBar(new CoverArtwork(() -> { }),
+          new ShuffleController(new ShuffleInteractor(new Random(42))));
+      try {
+        player.play(Arrays.asList(KNOWN, third, UNKNOWN), 2, false);
+        assertFalse(button(player, "Next song").isEnabled());
+        player.setShuffleEnabled(true);
+        assertTrue(hasLabel(player, "Unknown length"));
+        assertTrue(button(player, "Next song").isEnabled());
+        button(player, "Next song").doClick(0);
+        assertTrue(hasLabel(player, "Known length"));
+        assertTrue(button(player, "Pause demo").isEnabled());
+        slider(player).setValue(20);
+        player.setShuffleEnabled(false);
+        assertEquals(20, slider(player).getValue());
+        assertTrue(hasLabel(player, "Known length"));
+        button(player, "Next song").doClick(0);
+        assertTrue(hasLabel(player, "Third"));
+      } finally {
+        player.clear();
+      }
+    });
+  }
+
+  @Test
+  void naturalEndUsesShuffledNextEvenFromLastPlaylistIndex() throws Exception {
+    final CountDownLatch advanced = new CountDownLatch(1);
+    final PlaybackBar[] holder = new PlaybackBar[1];
+    try {
+      SwingUtilities.invokeAndWait(() -> {
+        final Song ending = new Song("short", "Ending", "Artist", "Album", 1, null);
+        final PlaybackBar player = new PlaybackBar(new CoverArtwork(() -> { }),
+            new ShuffleController(new ShuffleInteractor(new Random(42))));
+        holder[0] = player;
+        player.play(Arrays.asList(KNOWN, ending), 1, true);
+        slider(player).addChangeListener(event -> {
+          if (slider(player).getMaximum() == KNOWN.getDurationSeconds()) {
+            advanced.countDown();
+          }
+        });
+      });
+      assertTrue(advanced.await(5, TimeUnit.SECONDS), "Playback never advanced");
+      SwingUtilities.invokeAndWait(() -> assertTrue(hasLabel(holder[0], "Known length")));
+    } finally {
+      if (holder[0] != null) {
+        SwingUtilities.invokeAndWait(holder[0]::clear);
+      }
+    }
   }
 
   private JButton button(Container parent, String name) {

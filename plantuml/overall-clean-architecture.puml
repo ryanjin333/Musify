@@ -6,7 +6,7 @@ skinparam defaultTextAlignment center
 
 rectangle "app\nComposition root" as App #E8EDF3
 rectangle "view\nSwing GUI and playback simulation\nLoginView, SignupView, LoggedInView\nPlaylistView, MusicSearchPanel, AlbumSearchPanel" as View #E8EDF3
-rectangle "interface_adapter\nControllers, presenters and view models\nAccount, playlist, shuffle, song and album" as Adapter #E8F2FA
+rectangle "interface_adapter\nControllers, presenters and view models\nAccount, playlist, playback navigation, song and album" as Adapter #E8F2FA
 rectangle "data_access\nFile DAOs, MusicBrainz adapters,\nCaching Proxy and HTTP client" as Data #E8F2FA
 rectangle "use_case\nApplication business rules\nSignup, login, logout, change password\nPlaylist, shuffle, song search, album search / tracks\nInput, output and data access boundaries" as Use #E5F3E9
 rectangle "entity\nUser, UserFactory, Playlist, Song, Album" as Entity #D4EBDA

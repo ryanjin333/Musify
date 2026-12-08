@@ -3,6 +3,7 @@ package view;
 import static view.LibraryStyle.*;
 
 import entity.Song;
+import interface_adapter.shuffle.ShuffleController;
 import java.awt.*;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -24,12 +25,14 @@ final class PlaybackBar extends JPanel {
   private final JLabel duration = label("0:00", 11, Font.PLAIN, MUTED);
   private final Timer clock = new Timer(1000, event -> advance());
   private final CoverArtwork artwork;
+  private final ShuffleController navigation;
   private List<Song> queue = Collections.emptyList();
   private int current = -1;
 
-  PlaybackBar(CoverArtwork artwork) {
+  PlaybackBar(CoverArtwork artwork, ShuffleController navigation) {
     super(new BorderLayout(24, 0));
     this.artwork = artwork;
+    this.navigation = navigation;
     setOpaque(false);
     setBorder(BorderFactory.createEmptyBorder(3, 16, 8, 16));
 
@@ -77,8 +80,8 @@ final class PlaybackBar extends JPanel {
     player.add(timeline, BorderLayout.CENTER);
     add(player, BorderLayout.CENTER);
 
-    previous.addActionListener(event -> select(current - 1));
-    next.addActionListener(event -> select(current + 1));
+    previous.addActionListener(event -> select(navigation.previous()));
+    next.addActionListener(event -> select(navigation.next()));
     toggle.addActionListener(event -> {
       if (!hasKnownDuration()) {
         return;
@@ -96,14 +99,24 @@ final class PlaybackBar extends JPanel {
     clear();
   }
 
-  void play(List<Song> songs, int index) {
+  void play(List<Song> songs, int index, boolean shuffled) {
+    if (index < 0 || index >= songs.size()) {
+      return;
+    }
     queue = new ArrayList<>(songs);
+    navigation.start(queue.size(), index, shuffled);
     select(index);
+  }
+
+  void setShuffleEnabled(boolean enabled) {
+    navigation.setEnabled(enabled);
+    updateControls();
   }
 
   void clear() {
     clock.stop();
     queue = Collections.emptyList();
+    navigation.clear();
     current = -1;
     progress.setMaximum(1);
     progress.setValue(0);
@@ -143,8 +156,8 @@ final class PlaybackBar extends JPanel {
     }
     progress.setValue(progress.getValue() + 1);
     if (progress.getValue() >= progress.getMaximum()) {
-      if (current + 1 < queue.size()) {
-        select(current + 1);
+      if (navigation.hasNext()) {
+        select(navigation.next());
       } else {
         clock.stop();
         updateControls();
@@ -157,8 +170,8 @@ final class PlaybackBar extends JPanel {
   }
 
   private void updateControls() {
-    previous.setEnabled(current > 0);
-    next.setEnabled(current >= 0 && current + 1 < queue.size());
+    previous.setEnabled(navigation.hasPrevious());
+    next.setEnabled(navigation.hasNext());
     final boolean playable = hasKnownDuration();
     toggle.setEnabled(playable);
     progress.setEnabled(playable);

@@ -1,63 +1,53 @@
 @startuml
-title Playlist randomization - Class dependencies
+title Shuffle playback - Class dependencies
 skinparam classAttributeIconSize 0
-hide empty members
-
-package "Entities" {
-    class Playlist {
-        +getId(): UUID
-        +getTracks(): List<Song>
-        +withTracks(tracks): Playlist
-    }
-    class Song
-    Playlist "1" --> "0..*" Song : tracks
+package view {
+  class PlaylistView {
+    - shuffledPlaylists : Set<UUID>
+    - playingPlaylistId : UUID
+    - shuffleSelected()
+    - playTrack(index : int)
+  }
+  class PlaybackBar {
+    - queue : List<Song>
+    - current : int
+    ~ play(songs : List<Song>, index : int, shuffled : boolean)
+    ~ setShuffleEnabled(enabled : boolean)
+    - advance()
+  }
 }
-
-package "Use cases" {
-    interface ShuffleInputBoundary {
-        +execute(username, playlistId)
-    }
-    interface ShuffleOutputBoundary {
-        +prepareSuccessView(playlists, selectedId)
-        +prepareFailView(error)
-    }
-    interface PlaylistDataAccessInterface {
-        +findAll(username): List<Playlist>
-        +save(username, playlist)
-    }
-    interface PlaylistOutputBoundary
-    class ShuffleInteractor
-    ShuffleInteractor ..|> ShuffleInputBoundary
-    ShuffleInteractor --> ShuffleOutputBoundary
-    ShuffleInteractor --> PlaylistDataAccessInterface
-    ShuffleInteractor ..> Playlist
-    ShuffleInteractor ..> Song
+package interface_adapter.shuffle {
+  class ShuffleController
 }
-
-package "Interface adapters" {
-    class ShuffleController
-    class ShufflePresenter
-    class PlaylistPresenter
-    class PlaylistViewModel
-    ShuffleController --> ShuffleInputBoundary
-    ShufflePresenter ..|> ShuffleOutputBoundary
-    ShufflePresenter --> PlaylistOutputBoundary
-    PlaylistPresenter ..|> PlaylistOutputBoundary
-    PlaylistPresenter --> PlaylistViewModel
+package use_case.shuffle {
+  interface ShuffleInputBoundary {
+    + start(size : int, current : int, enabled : boolean)
+    + setEnabled(enabled : boolean)
+    + hasNext() : boolean
+    + hasPrevious() : boolean
+    + next() : int
+    + previous() : int
+    + clear()
+  }
+  class ShuffleInteractor {
+    - order : List<Integer>
+    - position : int
+    - current : int
+    - enabled : boolean
+    - rebuildOrder()
+  }
 }
-
-package "Frameworks and drivers" {
-    class PlaylistView
-    class FilePlaylistDataAccessObject
-    PlaylistView --> ShuffleController
-    PlaylistView --> PlaylistViewModel
-    FilePlaylistDataAccessObject ..|> PlaylistDataAccessInterface
-}
-
-legend bottom
-    Solid arrow: reference or association
-    Dashed arrow: dependency
-    Dashed hollow triangle: implements interface
-    Focused diagram: unrelated playlist operations and members omitted.
-endlegend
+class Song <<entity>>
+class AppBuilder <<composition root>>
+PlaylistView *-- PlaybackBar
+PlaybackBar --> ShuffleController
+ShuffleController --> ShuffleInputBoundary
+ShuffleInteractor ..|> ShuffleInputBoundary
+PlaybackBar --> Song : queue snapshot
+AppBuilder ..> ShuffleController : constructs
+AppBuilder ..> ShuffleInteractor : injects
+note bottom of ShuffleInteractor
+  No storage dependency. The temporary index order
+  is separate from the saved playlist.
+end note
 @enduml

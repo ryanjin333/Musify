@@ -2,30 +2,39 @@ package interface_adapter.shuffle;
 
 import use_case.shuffle.ShuffleInputBoundary;
 
-import java.util.UUID;
+/** Forwards playback navigation requests to the shuffle use case. */
+public final class ShuffleController {
+  private final ShuffleInputBoundary interactor;
 
-/**
- * Handles requests to randomize a playlist.
- */
-public class ShuffleController {
-    private final ShuffleInputBoundary interactor;
+  public ShuffleController(ShuffleInputBoundary interactor) {
+    this.interactor = interactor;
+  }
 
-    /**
-     * Creates a controller for the shuffle use case.
-     *
-     * @param interactor the shuffle input boundary
-     */
-    public ShuffleController(ShuffleInputBoundary interactor) {
-        this.interactor = interactor;
-    }
+  public void start(int size, int current, boolean enabled) {
+    interactor.start(size, current, enabled);
+  }
 
-    /**
-     * Requests randomization of user's selected playlist.
-     *
-     * @param username the playlist owner
-     * @param playlistId the selected playlist identifier
-     */
-    public void shuffle(String username, UUID playlistId) {
-        interactor.execute(username, playlistId);
-    }
+  public void setEnabled(boolean enabled) {
+    interactor.setEnabled(enabled);
+  }
+
+  public boolean hasNext() {
+    return interactor.hasNext();
+  }
+
+  public boolean hasPrevious() {
+    return interactor.hasPrevious();
+  }
+
+  public int next() {
+    return interactor.next();
+  }
+
+  public int previous() {
+    return interactor.previous();
+  }
+
+  public void clear() {
+    interactor.clear();
+  }
 }

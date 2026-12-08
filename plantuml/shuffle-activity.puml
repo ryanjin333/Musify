@@ -1,35 +1,30 @@
 @startuml
-title Playlist Randomization - Activity Diagram
-
+title Shuffle playback - Activity diagram
 start
-
-:Receive username and playlist ID;
-
-:Retrieve user's playlists;
-
-if (Playlist exists?) then (Yes)
-
-    if (At least two songs?) then (Yes)
-
-        :Copy existing song list;
-        :Randomize copied list;
-        :Create updated playlist;
-        :Save updated playlist;
-        :Retrieve updated playlists;
-        :Present success view;
-
-    else (No)
-
-        :Insufficient songs error;
-
-    endif
-
-else (No)
-
-    :Selected playlist not found error;
-
+:Select a playlist;
+if (Toggle shuffle?) then (yes)
+  :Change selected playlist's session setting;
+  if (Selected playlist is currently playing?) then (yes)
+    :Rebuild temporary navigation order around current song;
+    :Keep current song and elapsed position;
+  endif
+  :Update Shuffle On / Off button;
+else (start playback)
+  :Copy playlist tracks into playback queue;
+  :Build shuffled or sequential index order;
+  :Start selected song;
 endif
-
+:Keep saved playlist unchanged;
+while (Playback navigation requested?) is (yes)
+  if (Previous?) then (yes)
+    :Select preceding index if available;
+  else (next / song ends)
+    if (Next index available?) then (yes)
+      :Select next index in temporary order;
+    else (no)
+      :Stop at end of queue;
+    endif
+  endif
+endwhile (no)
 stop
-
 @enduml
