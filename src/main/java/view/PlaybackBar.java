@@ -5,6 +5,7 @@ import static view.LibraryStyle.*;
 import entity.Song;
 import interface_adapter.shuffle.ShuffleController;
 import java.awt.*;
+import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -235,6 +236,27 @@ final class PlaybackBar extends JPanel {
 
     TimelineUI(JSlider slider) {
       super(slider);
+    }
+
+    @Override
+    protected TrackListener createTrackListener(JSlider timeline) {
+      return new TrackListener() {
+        @Override
+        public void mousePressed(MouseEvent event) {
+          if (!timeline.isEnabled() || !SwingUtilities.isLeftMouseButton(event)) {
+            return;
+          }
+          if (!thumbRect.contains(event.getPoint())) {
+            timeline.setValue(valueForXPosition(event.getX()));
+          }
+          // Let Swing handle dragging when the pointer is on the thumb.
+          if (thumbRect.contains(event.getPoint())) {
+            super.mousePressed(event);
+          } else if (timeline.isRequestFocusEnabled()) {
+            timeline.requestFocusInWindow();
+          }
+        }
+      };
     }
 
     @Override

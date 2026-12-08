@@ -8,6 +8,10 @@ import entity.Song;
 import interface_adapter.shuffle.ShuffleController;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Graphics;
+import java.awt.event.InputEvent;
+import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Random;
@@ -56,6 +60,42 @@ class PlaybackBarTest {
         player.clear();
       }
     });
+  }
+
+  @Test
+  void clickingTimelineSeeksToClickedPosition() throws Exception {
+    SwingUtilities.invokeAndWait(() -> {
+      final PlaybackBar player = new PlaybackBar(new CoverArtwork(() -> { }),
+          new ShuffleController(new ShuffleInteractor()));
+      try {
+        player.play(Collections.singletonList(KNOWN), 0, false);
+        button(player, "Pause demo").doClick(0);
+        final JSlider timeline = slider(player);
+        timeline.setSize(400, 24);
+        final BufferedImage image = new BufferedImage(400, 24, BufferedImage.TYPE_INT_ARGB);
+        final Graphics graphics = image.getGraphics();
+        try {
+          timeline.paint(graphics);
+        } finally {
+          graphics.dispose();
+        }
+
+        clickTimeline(timeline, 300);
+        assertEquals(139, timeline.getValue(), 3);
+        clickTimeline(timeline, 100);
+        assertEquals(45, timeline.getValue(), 3);
+        assertTrue(hasLabel(player, SongRow.formatTime(timeline.getValue())));
+      } finally {
+        player.clear();
+      }
+    });
+  }
+
+  private static void clickTimeline(JSlider timeline, int x) {
+    timeline.dispatchEvent(new MouseEvent(timeline, MouseEvent.MOUSE_PRESSED,
+        0, InputEvent.BUTTON1_DOWN_MASK, x, 12, 1, false, MouseEvent.BUTTON1));
+    timeline.dispatchEvent(new MouseEvent(timeline, MouseEvent.MOUSE_RELEASED,
+        0, 0, x, 12, 1, false, MouseEvent.BUTTON1));
   }
 
   @Test
