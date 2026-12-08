@@ -7,6 +7,7 @@ package view {
   class AlbumSearchPanel {
     - worker : SwingWorker
     - submitSearch()
+    - openAt(event : MouseEvent)
     - openSelected()
     - start(begin : Runnable, operation : Runnable)
     - finish(completed : SwingWorker)
@@ -88,7 +89,11 @@ package data_access {
     - capacity : int
     + loadTracks(album : Album) : List<Song>
   }
-  class MusicBrainzClient
+  class MusicBrainzClient {
+    + searchReleases(query : String) : JSONObject
+    + lookupRelease(releaseId : String) : JSONObject
+    - getJson(url : HttpUrl) : JSONObject
+  }
   class MusicBrainzMetadata
 }
 class AppBuilder <<composition root>>
@@ -121,6 +126,11 @@ MusicBrainzAlbumDataAccessObject ..> Album
 MusicBrainzAlbumDataAccessObject ..> Song
 AppBuilder ..> AlbumController : wires
 AppBuilder ..> CachingAlbumTracksDataAccessObject : wraps track source
+note right of MusicBrainzClient
+  Shared with song discovery.
+  Serialized pacing, diagnostic logging
+  and at most one eligible retry.
+end note
 note right of AlbumSearchPanel
   The existing playlist callback adds the
   selected Song through PlaylistView.

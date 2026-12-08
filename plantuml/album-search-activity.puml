@@ -13,6 +13,11 @@ if (Title blank?) then (yes)
 else (no)
   :Trim title and artist;
   :Search album releases via shared client;
+  note right
+    The client paces both search and lookup.
+    Eligible transient failures may trigger
+    one retry; server cooldown is respected.
+  end note
   if (Search succeeds?) then (yes)
     :Queue matching editions (possibly empty);
   else (no)
@@ -23,7 +28,8 @@ endif
 :Release worker in done(); refresh controls;
 if (Album results available?) then (yes)
   repeat
-    :Select edition and View tracks;
+    :Select edition and View tracks
+or double-click the edition;
     :Reserve worker; keep previous album list;
     :Execute track retrieval on worker thread;
     if (Cache hit?) then (yes)

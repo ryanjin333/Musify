@@ -1,7 +1,17 @@
 package data_access;
 
 import java.io.IOException;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
+import java.time.Duration;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -20,11 +30,18 @@ public final class MusicBrainzClient {
   private static final int TIMEOUT_SECONDS = 12;
   private static final long REQUEST_INTERVAL = TimeUnit.SECONDS.toNanos(1);
 
+  private static final Logger LOGGER = Logger.getLogger(MusicBrainzClient.class.getName());
+  private static final long RETRY_DELAY = TimeUnit.SECONDS.toNanos(2);
+  private static final long MAX_WAIT = TimeUnit.SECONDS.toNanos(5);
+
   private final OkHttpClient client;
+  private final LongSupplier nanoTime;
+  private final NanoSleeper sleeper;
+  private long minimumInterval = REQUEST_INTERVAL;
   private boolean hasRequested;
   private long lastRequestFinished;
 
-  /** Creates a client with bounded request time and no automatic connection retries. */
+  /** Creates a client with bounded per-attempt request time and controlled retries. */
   public MusicBrainzClient() {
     this(new OkHttpClient.Builder()
         .callTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -34,7 +51,18 @@ public final class MusicBrainzClient {
   }
 
   MusicBrainzClient(OkHttpClient client) {
+    this(client, System::nanoTime, TimeUnit.NANOSECONDS::sleep);
+  }
+
+  MusicBrainzClient(OkHttpClient client, LongSupplier nanoTime, NanoSleeper sleeper) {
     this.client = client;
+    this.nanoTime = nanoTime;
+    this.sleeper = sleeper;
+  }
+
+  @FunctionalInterface
+  interface NanoSleeper {
+    void sleep(long nanos) throws InterruptedException;
   }
 
   /**
@@ -88,16 +116,38 @@ public final class MusicBrainzClient {
   }
 
   private synchronized JSONObject getJson(HttpUrl url) throws IOException {
-    waitForRequestSlot();
     final Request request = new Request.Builder()
         .url(url)
         .header("User-Agent", USER_AGENT)
         .header("Accept", "application/json")
         .build();
+    for (int attempt = 1; ; attempt++) {
+      waitForRequestSlot();
+      final long started = nanoTime.getAsLong();
+      try {
+        return requestOnce(request);
+      } catch (IOException exception) {
+        final long delay = retryDelay(exception);
+        if (delay > 0) {
+          minimumInterval = delay;
+        }
+        final boolean retry = attempt == 1 && delay > 0 && delay <= MAX_WAIT
+            && !Thread.currentThread().isInterrupted();
+        LOGGER.log(Level.WARNING, "MusicBrainz {0}: attempt {1}, {2} ms, {3}; {4}",
+            new Object[]{url.encodedPath(), attempt,
+                TimeUnit.NANOSECONDS.toMillis(nanoTime.getAsLong() - started),
+                failureDescription(exception), retry ? "retrying" : "giving up"});
+        if (!retry) {
+          throw exception;
+        }
+      }
+    }
+  }
 
+  private JSONObject requestOnce(Request request) throws IOException {
     try (Response response = client.newCall(request).execute()) {
       if (!response.isSuccessful()) {
-        throw new IOException("MusicBrainz returned HTTP " + response.code());
+        throw new HttpFailure(response.code(), response.header("Retry-After"));
       }
       final ResponseBody body = response.body();
       if (body == null) {
@@ -107,22 +157,84 @@ public final class MusicBrainzClient {
     } catch (JSONException exception) {
       throw new IOException("MusicBrainz returned invalid JSON.", exception);
     } finally {
-      lastRequestFinished = System.nanoTime();
+      lastRequestFinished = nanoTime.getAsLong();
       hasRequested = true;
+      minimumInterval = REQUEST_INTERVAL;
+    }
+  }
+
+  private static String failureDescription(IOException exception) {
+    if (exception instanceof HttpFailure) {
+      return exception.getMessage();
+    }
+    final Throwable cause = exception.getCause();
+    return exception.getClass().getSimpleName()
+        + (cause == null ? "" : " (" + cause.getClass().getSimpleName() + ")");
+  }
+
+  private static long retryDelay(IOException exception) {
+    if (exception instanceof HttpFailure) {
+      final HttpFailure failure = (HttpFailure) exception;
+      switch (failure.status) {
+        case 429:
+        case 502:
+        case 503:
+        case 504:
+          return Math.max(RETRY_DELAY, retryAfter(failure.retryAfter));
+        default:
+          return 0;
+      }
+    }
+    return exception instanceof SocketTimeoutException || exception instanceof SocketException
+        || exception instanceof UnknownHostException ? RETRY_DELAY : 0;
+  }
+
+  private static long retryAfter(String value) {
+    if (value == null) {
+      return 0;
+    }
+    try {
+      return TimeUnit.SECONDS.toNanos(Math.max(0, Long.parseLong(value.trim())));
+    } catch (NumberFormatException exception) {
+      try {
+        final ZonedDateTime date = ZonedDateTime.parse(value.trim(),
+            DateTimeFormatter.RFC_1123_DATE_TIME);
+        final long millis = Duration.between(ZonedDateTime.now(), date).toMillis();
+        return TimeUnit.MILLISECONDS.toNanos(Math.max(0, millis));
+      } catch (DateTimeParseException | ArithmeticException invalid) {
+        return 0;
+      }
     }
   }
 
   private void waitForRequestSlot() throws IOException {
+    if (Thread.currentThread().isInterrupted()) {
+      throw new IOException("MusicBrainz request was interrupted.");
+    }
     if (hasRequested) {
-      final long remaining = REQUEST_INTERVAL - (System.nanoTime() - lastRequestFinished);
+      final long remaining = minimumInterval - (nanoTime.getAsLong() - lastRequestFinished);
+      if (remaining > MAX_WAIT) {
+        throw new IOException("MusicBrainz requested a longer cooldown. Please try later.");
+      }
       if (remaining > 0) {
         try {
-          TimeUnit.NANOSECONDS.sleep(remaining);
+          sleeper.sleep(remaining);
         } catch (InterruptedException exception) {
           Thread.currentThread().interrupt();
           throw new IOException("MusicBrainz request was interrupted.", exception);
         }
       }
+    }
+  }
+
+  private static final class HttpFailure extends IOException {
+    private final int status;
+    private final String retryAfter;
+
+    HttpFailure(int status, String retryAfter) {
+      super("MusicBrainz returned HTTP " + status);
+      this.status = status;
+      this.retryAfter = retryAfter;
     }
   }
 }

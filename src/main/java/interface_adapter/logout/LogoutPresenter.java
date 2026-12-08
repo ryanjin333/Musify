@@ -13,34 +13,34 @@ import use_case.logout.LogoutOutputData;
  */
 public class LogoutPresenter implements LogoutOutputBoundary {
 
-    private final LoggedInViewModel loggedInViewModel;
-    private final ViewManagerModel viewManagerModel;
-    private final LoginViewModel loginViewModel;
+  private final LoggedInViewModel loggedInViewModel;
+  private final ViewManagerModel viewManagerModel;
+  private final LoginViewModel loginViewModel;
 
-    public LogoutPresenter(ViewManagerModel viewManagerModel,
-                          LoggedInViewModel loggedInViewModel,
-                          LoginViewModel loginViewModel) {
-        this.viewManagerModel = viewManagerModel;
-        this.loggedInViewModel = loggedInViewModel;
-        this.loginViewModel = loginViewModel;
-    }
+  public LogoutPresenter(ViewManagerModel viewManagerModel,
+              LoggedInViewModel loggedInViewModel,
+              LoginViewModel loginViewModel) {
+    this.viewManagerModel = viewManagerModel;
+    this.loggedInViewModel = loggedInViewModel;
+    this.loginViewModel = loginViewModel;
+  }
 
-    @Override
-    public void prepareSuccessView(LogoutOutputData response) {
-        loggedInViewModel.setState(new LoggedInState());
-        loggedInViewModel.notifyStateChanged();
+  @Override
+  public void prepareSuccessView(LogoutOutputData response) {
+    loggedInViewModel.setState(new LoggedInState());
+    loggedInViewModel.notifyStateChanged();
 
-        final LoginState loginState = new LoginState();
-        loginState.setUsername(response.getUsername());
-        loginViewModel.setState(loginState);
-        loginViewModel.notifyStateChanged();
+    final LoginState loginState = new LoginState();
+    loginState.setUsername(response.getUsername());
+    loginViewModel.setState(loginState);
+    loginViewModel.notifyStateChanged();
 
-        this.viewManagerModel.setState(LoginViewModel.VIEW_NAME);
-        this.viewManagerModel.notifyViewChanged();
-    }
+    this.viewManagerModel.setState(LoginViewModel.VIEW_NAME);
+    this.viewManagerModel.notifyViewChanged();
+  }
 
-    @Override
-    public void prepareFailView(String error) {
-        loggedInViewModel.notifySignOutError(error);
-    }
+  @Override
+  public void prepareFailView(String error) {
+    loggedInViewModel.notifySignOutError(error);
+  }
 }

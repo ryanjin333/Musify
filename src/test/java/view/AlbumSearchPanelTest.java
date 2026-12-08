@@ -12,10 +12,13 @@ import interface_adapter.album.AlbumPresenter;
 import interface_adapter.album.AlbumViewModel;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Rectangle;
+import java.awt.event.MouseEvent;
 import java.util.Collections;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import javax.swing.JButton;
@@ -174,6 +177,60 @@ class AlbumSearchPanelTest {
       assertEquals(AlbumViewModel.Status.ALBUMS, model.getStatus());
       assertTrue(button("Search").isEnabled());
     });
+  }
+
+  @Test
+  void doubleLeftClickOpensActualAlbumRowButNotEmptySpace() throws Exception {
+    final AtomicInteger lookups = new AtomicInteger();
+    create((title, artist) -> Collections.singletonList(album), selected -> {
+      lookups.incrementAndGet();
+      assertEquals(album, selected);
+      return Collections.singletonList(song);
+    });
+    SwingUtilities.invokeAndWait(this::search);
+    awaitCompletion();
+    SwingUtilities.invokeAndWait(() -> {
+      final JList<?> editions = list("Album editions");
+      editions.setSize(240, 240);
+      editions.setSelectedIndex(0);
+      final Rectangle bounds = editions.getCellBounds(0, 0);
+      assertNotNull(bounds);
+      click(editions, bounds.y + 5, 1, MouseEvent.BUTTON1);
+      click(editions, bounds.y + 5, 2, MouseEvent.BUTTON3);
+      click(editions, bounds.y + bounds.height + 5, 2, MouseEvent.BUTTON1);
+      assertFalse(panel.isBusy());
+      assertEquals(0, lookups.get());
+      click(editions, bounds.y + 5, 2, MouseEvent.BUTTON1);
+      assertTrue(panel.isBusy());
+      click(editions, bounds.y + 5, 2, MouseEvent.BUTTON1);
+    });
+    awaitCompletion();
+    SwingUtilities.invokeAndWait(() -> {
+      assertEquals(1, lookups.get());
+      assertEquals(AlbumViewModel.Status.TRACKS, model.getStatus());
+      assertEquals(Collections.singletonList(song), model.getTracks());
+    });
+  }
+
+  @Test
+  void albumFieldsUseVisibleSelectionColors() throws Exception {
+    create((title, artist) -> Collections.emptyList(), selected -> Collections.emptyList());
+    SwingUtilities.invokeAndWait(() -> {
+      for (String name : new String[]{"Album title", "Artist (optional)"}) {
+        final JTextField input = field(name);
+        input.setText("Album");
+        input.selectAll();
+        assertEquals("Album", input.getSelectedText());
+        assertEquals(LibraryStyle.MUTED, input.getSelectionColor());
+        assertEquals(LibraryStyle.CANVAS, input.getSelectedTextColor());
+        assertFalse(input.getBackground().equals(input.getSelectionColor()));
+      }
+    });
+  }
+
+  private void click(JList<?> list, int y, int count, int button) {
+    list.dispatchEvent(new MouseEvent(list, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(),
+        0, 10, y, count, false, button));
   }
 
   private void create(AlbumSearchDataAccessInterface source, AlbumTracksDataAccessInterface tracks)

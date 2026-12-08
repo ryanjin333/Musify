@@ -4,23 +4,23 @@ package interface_adapter.login;
  * The state for the Login View Model.
  */
 public class LoginState {
-    private String username = "";
-    private String loginError;
+  private String username = "";
+  private String loginError;
 
-    public String getUsername() {
-        return username;
-    }
+  public String getUsername() {
+    return username;
+  }
 
-    public String getLoginError() {
-        return loginError;
-    }
+  public String getLoginError() {
+    return loginError;
+  }
 
-    public void setUsername(String username) {
-        this.username = username;
-    }
+  public void setUsername(String username) {
+    this.username = username;
+  }
 
-    public void setLoginError(String loginError) {
-        this.loginError = loginError;
-    }
+  public void setLoginError(String loginError) {
+    this.loginError = loginError;
+  }
 
 }

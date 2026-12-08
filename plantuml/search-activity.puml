@@ -14,6 +14,11 @@ if (Null or blank after trimming?) then (Yes)
 else (No)
   :Trim search text;
   :Request songs using selected search mode;
+  note right
+    The shared client paces requests and logs failures.
+    Eligible transient failures may trigger one retry;
+    server cooldown is respected.
+  end note
   if (Search succeeds?) then (Yes)
     :Prepare output data with query and songs;
   else (No: SearchException)

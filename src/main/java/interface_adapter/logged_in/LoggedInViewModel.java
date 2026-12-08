@@ -8,39 +8,39 @@ import java.util.List;
  */
 public class LoggedInViewModel {
 
-    private final List<LoggedInViewModelListener> listeners = new ArrayList<>();
+  private final List<LoggedInViewModelListener> listeners = new ArrayList<>();
 
-    public static final String VIEW_NAME = "logged in";
+  public static final String VIEW_NAME = "logged in";
 
-    private LoggedInState state = new LoggedInState();
+  private LoggedInState state = new LoggedInState();
 
-    public LoggedInState getState() {
-        return this.state;
+  public LoggedInState getState() {
+    return this.state;
+  }
+
+  public void setState(LoggedInState state) {
+    this.state = state;
+  }
+
+  public void addListener(LoggedInViewModelListener listener) {
+    listeners.add(listener);
+  }
+
+  public void notifyStateChanged() {
+    for (LoggedInViewModelListener listener : listeners) {
+      listener.stateChanged();
     }
+  }
 
-    public void setState(LoggedInState state) {
-        this.state = state;
+  public void notifyPasswordChangeUpdate() {
+    for (LoggedInViewModelListener listener : listeners) {
+      listener.passwordChanged();
     }
+  }
 
-    public void addListener(LoggedInViewModelListener listener) {
-        listeners.add(listener);
+  public void notifySignOutError(String error) {
+    for (LoggedInViewModelListener listener : listeners) {
+      listener.signOutFailed(error);
     }
-
-    public void notifyStateChanged() {
-        for (LoggedInViewModelListener listener : listeners) {
-            listener.stateChanged();
-        }
-    }
-
-    public void notifyPasswordChangeUpdate() {
-        for (LoggedInViewModelListener listener : listeners) {
-            listener.passwordChanged();
-        }
-    }
-
-    public void notifySignOutError(String error) {
-        for (LoggedInViewModelListener listener : listeners) {
-            listener.signOutFailed(error);
-        }
-    }
+  }
 }

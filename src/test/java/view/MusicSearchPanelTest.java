@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.JComboBox;
+import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import use_case.search.SearchDataAccessInterface;
@@ -142,6 +143,36 @@ class MusicSearchPanelTest {
       assertNotNull(selector);
       assertTrue(selector.isEnabled());
     });
+  }
+
+  @Test
+  void songFieldUsesVisibleSelectionColors() throws Exception {
+    createPanel((query, mode) -> Collections.emptyList());
+    SwingUtilities.invokeAndWait(() -> {
+      final JTextField input = findTextField(panel);
+      assertNotNull(input);
+      input.setText("Song");
+      input.selectAll();
+      assertEquals("Song", input.getSelectedText());
+      assertEquals(LibraryStyle.MUTED, input.getSelectionColor());
+      assertEquals(LibraryStyle.CANVAS, input.getSelectedTextColor());
+      assertFalse(input.getBackground().equals(input.getSelectionColor()));
+    });
+  }
+
+  private JTextField findTextField(Container parent) {
+    for (Component child : parent.getComponents()) {
+      if (child instanceof JTextField) {
+        return (JTextField) child;
+      }
+      if (child instanceof Container) {
+        final JTextField found = findTextField((Container) child);
+        if (found != null) {
+          return found;
+        }
+      }
+    }
+    return null;
   }
 
   private JComboBox<?> findModeSelector(Container parent) {

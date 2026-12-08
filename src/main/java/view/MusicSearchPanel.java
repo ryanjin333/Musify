@@ -102,6 +102,8 @@ final class MusicSearchPanel extends JPanel {
     query.setBackground(LibraryStyle.SELECTED);
     query.setForeground(LibraryStyle.TEXT);
     query.setCaretColor(LibraryStyle.TEXT);
+    query.setSelectionColor(LibraryStyle.MUTED);
+    query.setSelectedTextColor(LibraryStyle.CANVAS);
     query.setBorder(BorderFactory.createCompoundBorder(
             BorderFactory.createLineBorder(LibraryStyle.MUTED, 1, true),
             BorderFactory.createEmptyBorder(4, 8, 4, 8)));
