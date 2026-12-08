@@ -145,7 +145,7 @@ public class AppBuilder {
 
     loggedInView.setPlaylistView(new PlaylistView(playlistController, shuffleController,
         playlistViewModel, new SuggestedSongsInteractor(songCatalog), searchController, searchViewModel,
-        albumController, albumViewModel, musicClient::lookupRecordingLinks));
+        albumController, albumViewModel, musicSearch::lookupSongVideoLinks));
     return this;
   }
 

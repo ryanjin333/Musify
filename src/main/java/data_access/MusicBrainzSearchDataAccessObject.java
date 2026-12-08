@@ -4,6 +4,7 @@ import entity.Song;
 import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -103,6 +104,39 @@ public final class MusicBrainzSearchDataAccessObject implements SearchDataAccess
     if (matches.isEmpty() && lookupFailure != null) {
       throw lookupFailure;
     }
+  }
+
+  /** Finds video links for a saved song, including older entries without a recording ID. */
+  public List<String> lookupSongVideoLinks(Song song) throws IOException {
+    if (song.getId().startsWith(SONG_ID_PREFIX)) {
+      return client.lookupRecordingLinks(song.getId().substring(SONG_ID_PREFIX.length()));
+    }
+
+    final String query = "recording:" + quote(song.getTitle()) + " AND artist:"
+        + quote(song.getArtist());
+    final Set<String> checked = new HashSet<>();
+    for (String expression : new String[] {query + " AND video:true", query}) {
+      final JSONArray recordings = client.searchRecordings(expression).getJSONArray("recordings");
+      int lookups = 0;
+      for (int index = 0; index < recordings.length() && lookups < 4; index++) {
+        final JSONObject recording = recordings.optJSONObject(index);
+        if (recording == null) {
+          continue;
+        }
+        final String id = MusicBrainzMetadata.text(recording, "id");
+        final String artist = MusicBrainzMetadata.artistName(recording.optJSONArray("artist-credit"));
+        if (MusicBrainzMetadata.isMusicBrainzId(id)
+            && song.getTitle().equalsIgnoreCase(MusicBrainzMetadata.text(recording, "title"))
+            && song.getArtist().equalsIgnoreCase(artist) && checked.add(id)) {
+          lookups++;
+          final List<String> links = client.lookupRecordingLinks(id);
+          if (links.stream().anyMatch(link -> YouTubeLink.videoId(link) != null)) {
+            return links;
+          }
+        }
+      }
+    }
+    return Collections.emptyList();
   }
 
   private String searchExpression(String query, SearchMode mode) {

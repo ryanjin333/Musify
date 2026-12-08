@@ -32,7 +32,6 @@ import javax.swing.SwingWorker;
 import org.json.JSONObject;
 
 final class YouTubePanel extends JPanel {
-  private static final String RECORDING_PREFIX = "musicbrainz:";
   private static final int LOAD_TIMEOUT_POLLS = 80;
   private final PlaybackBar player;
   private final RecordingLinks recordingLinks;
@@ -87,16 +86,11 @@ final class YouTubePanel extends JPanel {
       status.setText("Select a song first.");
       return;
     }
-    if (!song.getId().startsWith(RECORDING_PREFIX)) {
-      status.setText("Paste a YouTube link for this song.");
-      return;
-    }
     status.setText("Checking MusicBrainz for a video…");
-    final String recordingId = song.getId().substring(RECORDING_PREFIX.length());
     lookup = new SwingWorker<String, Void>() {
       @Override
       protected String doInBackground() throws IOException {
-        for (String candidate : recordingLinks.lookup(recordingId)) {
+        for (String candidate : recordingLinks.lookup(song)) {
           final String id = videoId(candidate);
           if (id != null) {
             return id;
