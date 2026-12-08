@@ -1,0 +1,23 @@
+@startuml
+title Song search - Activity diagram
+start
+:Receive search text;
+if (Null or blank after trimming?) then (Yes)
+    :Present validation error;
+    stop
+else (No)
+    :Trim search text;
+endif
+:Request matching songs from music data source;
+if (Search completes?) then (Yes)
+    :Create output data with query and songs;
+    :Present successful search;
+    note right
+      An empty list is also a successful result.
+      The presenter would display a no-results state.
+    end note
+else (No: SearchException)
+    :Present failed search message;
+endif
+stop
+@enduml
