@@ -1,6 +1,8 @@
 package view;
 
 import entity.Song;
+import interface_adapter.album.AlbumController;
+import interface_adapter.album.AlbumViewModel;
 import interface_adapter.playlist.PlaylistController;
 import interface_adapter.playlist.PlaylistViewModel;
 import interface_adapter.playlist.PlaylistViewModel.Entry;
@@ -28,6 +30,7 @@ public class PlaylistView extends JPanel {
     private final PlaybackBar player = new PlaybackBar(artwork);
     private final JPanel picker = new JPanel(new BorderLayout(0, 4));
     private final MusicSearchPanel searchPanel;
+    private final AlbumSearchPanel albumPanel;
     private final JPanel library = new JPanel(new BorderLayout(12, 0));
     private final JButton addSong = button("Add song", SELECTED, TEXT);
     private final JButton shuffle = button("Shuffle", SELECTED, TEXT);
@@ -44,12 +47,15 @@ public class PlaylistView extends JPanel {
 
     public PlaylistView(PlaylistController controller, ShuffleController shuffleController,
                         PlaylistViewModel viewModel, List<Song> sampleSongs,
-                        SearchController searchController, SearchViewModel searchViewModel) {
+                        SearchController searchController, SearchViewModel searchViewModel,
+                        AlbumController albumController, AlbumViewModel albumViewModel) {
         super(new BorderLayout(0, 6));
         this.controller = controller;
         this.shuffleController = shuffleController;
         this.viewModel = viewModel;
         searchPanel = new MusicSearchPanel(searchController, searchViewModel, artwork,
+                this::addSelectedSong, () -> showPicker(false));
+        albumPanel = new AlbumSearchPanel(albumController, albumViewModel, artwork,
                 this::addSelectedSong, () -> showPicker(false));
         final SampleSongPicker suggestions = new SampleSongPicker(
                 sampleSongs, artwork, this::addSelectedSong, () -> showPicker(false));
@@ -89,23 +95,34 @@ public class PlaylistView extends JPanel {
         cards.setOpaque(false);
         cards.add(suggestions, "suggestions");
         cards.add(searchPanel, "search");
+        cards.add(albumPanel, "albums");
 
-        final JPanel tabs = new JPanel(new GridLayout(1, 2, 6, 0));
+        final JPanel tabs = new JPanel(new GridLayout(1, 3, 6, 0));
         tabs.setOpaque(false);
-        final JButton local = button("Suggested songs", SELECTED, TEXT);
-        final JButton online = button("Search music", CANVAS, TEXT);
+        final JButton local = button("Suggested", SELECTED, TEXT);
+        final JButton online = button("Songs", CANVAS, TEXT);
+        final JButton albums = button("Albums", CANVAS, TEXT);
         local.addActionListener(event -> {
             modes.show(cards, "suggestions");
             local.setBackground(SELECTED);
             online.setBackground(CANVAS);
+            albums.setBackground(CANVAS);
         });
         online.addActionListener(event -> {
             modes.show(cards, "search");
             local.setBackground(CANVAS);
             online.setBackground(SELECTED);
+            albums.setBackground(CANVAS);
+        });
+        albums.addActionListener(event -> {
+            modes.show(cards, "albums");
+            local.setBackground(CANVAS);
+            online.setBackground(CANVAS);
+            albums.setBackground(SELECTED);
         });
         tabs.add(local);
         tabs.add(online);
+        tabs.add(albums);
         picker.setOpaque(false);
         picker.add(tabs, BorderLayout.NORTH);
         picker.add(cards, BorderLayout.CENTER);
@@ -301,6 +318,7 @@ public class PlaylistView extends JPanel {
     private void showPicker(boolean visible) {
         if (!visible && picker.isVisible()) {
             searchPanel.resetSearch();
+            albumPanel.resetSearch();
         }
         picker.setVisible(visible);
         library.revalidate();

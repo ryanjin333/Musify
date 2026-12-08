@@ -1,0 +1,251 @@
+package view;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import entity.Album;
+import entity.Song;
+import interface_adapter.album.AlbumController;
+import interface_adapter.album.AlbumPresenter;
+import interface_adapter.album.AlbumViewModel;
+import java.awt.Component;
+import java.awt.Container;
+import java.util.Collections;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
+import javax.swing.JButton;
+import javax.swing.JList;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+import org.junit.jupiter.api.Test;
+import use_case.album.AlbumDiscoveryException;
+import use_case.album.AlbumSearchDataAccessInterface;
+import use_case.album.AlbumSearchInteractor;
+import use_case.album.AlbumTracksDataAccessInterface;
+import use_case.album.AlbumTracksInteractor;
+
+/** Exercises album discovery using real Swing components and controlled metadata sources. */
+class AlbumSearchPanelTest {
+  private static final int WAIT_SECONDS = 5;
+  private final Album album = new Album("edition", "Album", "Artist", "2016", "CA", null);
+  private final Song song = new Song("musicbrainz:recording", "Song", "Artist", "Album", 180, null);
+  private final AtomicReference<Song> added = new AtomicReference<>();
+  private AlbumViewModel model;
+  private AlbumSearchPanel panel;
+
+  @Test
+  void searchesAndOpensEditionOffEventThreadAndAddsSelectedTrack() throws Exception {
+    final AtomicBoolean updatesOnEdt = new AtomicBoolean(true);
+    create((title, artist) -> {
+      assertFalse(SwingUtilities.isEventDispatchThread());
+      assertEquals("Album", title);
+      assertEquals("Artist", artist);
+      return Collections.singletonList(album);
+    }, selected -> {
+      assertFalse(SwingUtilities.isEventDispatchThread());
+      assertEquals(album, selected);
+      return Collections.singletonList(song);
+    });
+    SwingUtilities.invokeAndWait(() -> {
+      model.addListener(event -> {
+        if (!SwingUtilities.isEventDispatchThread()) {
+          updatesOnEdt.set(false);
+        }
+      });
+      search();
+    });
+    awaitCompletion();
+    SwingUtilities.invokeAndWait(() -> {
+      assertEquals(AlbumViewModel.Status.ALBUMS, model.getStatus());
+      open();
+    });
+    awaitCompletion();
+    SwingUtilities.invokeAndWait(() -> {
+      assertEquals(AlbumViewModel.Status.TRACKS, model.getStatus());
+      assertEquals(Collections.singletonList(song), model.getTracks());
+      list("Album tracks").setSelectedIndex(0);
+      button("Add to playlist").doClick();
+      assertEquals(song, added.get());
+      button("Back to albums").doClick();
+      assertEquals(AlbumViewModel.Status.ALBUMS, model.getStatus());
+      assertEquals(Collections.singletonList(album), model.getAlbums());
+      assertTrue(updatesOnEdt.get());
+    });
+  }
+
+  @Test
+  void returningDuringTrackLookupDiscardsLateResultsAndPreventsOverlap() throws Exception {
+    final CountDownLatch entered = new CountDownLatch(1);
+    final CountDownLatch release = new CountDownLatch(1);
+    create((title, artist) -> Collections.singletonList(album), selected -> {
+      entered.countDown();
+      try {
+        if (!release.await(WAIT_SECONDS, TimeUnit.SECONDS)) {
+          throw new AlbumDiscoveryException(new IllegalStateException("Test timeout"));
+        }
+      } catch (InterruptedException exception) {
+        Thread.currentThread().interrupt();
+        throw new AlbumDiscoveryException(exception);
+      }
+      return Collections.singletonList(song);
+    });
+    SwingUtilities.invokeAndWait(this::search);
+    awaitCompletion();
+    try {
+      SwingUtilities.invokeAndWait(this::open);
+      assertTrue(entered.await(WAIT_SECONDS, TimeUnit.SECONDS));
+      SwingUtilities.invokeAndWait(() -> {
+        assertTrue(panel.isBusy());
+        button("Back to albums").doClick();
+        assertEquals(AlbumViewModel.Status.ALBUMS, model.getStatus());
+        assertFalse(button("Search").isEnabled());
+        list("Album editions").setSelectedIndex(0);
+        assertFalse(button("View tracks").isEnabled());
+      });
+    } finally {
+      release.countDown();
+    }
+    awaitCompletion();
+    SwingUtilities.invokeAndWait(() -> {
+      assertEquals(AlbumViewModel.Status.ALBUMS, model.getStatus());
+      assertTrue(model.getTracks().isEmpty());
+      assertTrue(button("Search").isEnabled());
+      panel.resetSearch();
+      assertEquals(AlbumViewModel.Status.IDLE, model.getStatus());
+      assertTrue(model.getAlbums().isEmpty());
+      assertEquals("", field("Album title").getText());
+      assertEquals("", field("Artist (optional)").getText());
+    });
+  }
+
+  @Test
+  void closingDuringAlbumSearchDiscardsLateResults() throws Exception {
+    final CountDownLatch entered = new CountDownLatch(1);
+    final CountDownLatch release = new CountDownLatch(1);
+    create((title, artist) -> {
+      entered.countDown();
+      try {
+        if (!release.await(WAIT_SECONDS, TimeUnit.SECONDS)) {
+          throw new AlbumDiscoveryException(new IllegalStateException("Test timeout"));
+        }
+      } catch (InterruptedException exception) {
+        Thread.currentThread().interrupt();
+        throw new AlbumDiscoveryException(exception);
+      }
+      return Collections.singletonList(album);
+    }, selected -> Collections.emptyList());
+    try {
+      SwingUtilities.invokeAndWait(this::search);
+      assertTrue(entered.await(WAIT_SECONDS, TimeUnit.SECONDS));
+      SwingUtilities.invokeAndWait(() -> {
+        panel.resetSearch();
+        assertEquals(AlbumViewModel.Status.IDLE, model.getStatus());
+        assertFalse(button("Search").isEnabled());
+      });
+    } finally {
+      release.countDown();
+    }
+    awaitCompletion();
+    SwingUtilities.invokeAndWait(() -> {
+      assertEquals(AlbumViewModel.Status.IDLE, model.getStatus());
+      assertTrue(model.getAlbums().isEmpty());
+      assertTrue(button("Search").isEnabled());
+    });
+  }
+
+  @Test
+  void unexpectedTrackFailureReturnsToUsableAlbumResults() throws Exception {
+    create((title, artist) -> Collections.singletonList(album), selected -> {
+      throw new IllegalStateException("Unexpected failure");
+    });
+    SwingUtilities.invokeAndWait(this::search);
+    awaitCompletion();
+    SwingUtilities.invokeAndWait(this::open);
+    awaitCompletion();
+    SwingUtilities.invokeAndWait(() -> {
+      assertEquals(AlbumViewModel.Status.TRACK_ERROR, model.getStatus());
+      assertFalse(button("Add to playlist").isEnabled());
+      button("Back to albums").doClick();
+      assertEquals(AlbumViewModel.Status.ALBUMS, model.getStatus());
+      assertTrue(button("Search").isEnabled());
+    });
+  }
+
+  private void create(AlbumSearchDataAccessInterface source, AlbumTracksDataAccessInterface tracks)
+      throws Exception {
+    SwingUtilities.invokeAndWait(() -> {
+      model = new AlbumViewModel();
+      final AlbumPresenter presenter = new AlbumPresenter(model, SwingUtilities::invokeLater);
+      final AlbumController controller = new AlbumController(
+          new AlbumSearchInteractor(source, presenter),
+          new AlbumTracksInteractor(tracks, presenter));
+      panel = new AlbumSearchPanel(controller, model, new CoverArtwork(() -> { }), added::set,
+          () -> { });
+    });
+  }
+
+  private void search() {
+    field("Album title").setText("Album");
+    field("Artist (optional)").setText("Artist");
+    button("Search").doClick();
+  }
+
+  private void open() {
+    list("Album editions").setSelectedIndex(0);
+    button("View tracks").doClick();
+  }
+
+  private void awaitCompletion() throws Exception {
+    final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
+    final AtomicBoolean busy = new AtomicBoolean(true);
+    while (busy.get() && System.nanoTime() < deadline) {
+      SwingUtilities.invokeAndWait(() -> busy.set(panel.isBusy()));
+      if (busy.get()) {
+        Thread.sleep(10);
+      }
+    }
+    assertFalse(busy.get());
+  }
+
+  private JTextField field(String name) {
+    return find(panel, JTextField.class, item -> name.equals(item.getAccessibleContext()
+        .getAccessibleName()));
+  }
+
+  private JList<?> list(String name) {
+    return find(panel, JList.class, item -> name.equals(item.getAccessibleContext()
+        .getAccessibleName()));
+  }
+
+  private JButton button(String text) {
+    return find(panel, JButton.class, item -> text.equals(item.getText()));
+  }
+
+  private static <T extends Component> T find(Container parent, Class<T> type,
+      Predicate<T> condition) {
+    final T found = findOrNull(parent, type, condition);
+    assertNotNull(found, "Missing component: " + type.getSimpleName());
+    return found;
+  }
+
+  private static <T extends Component> T findOrNull(Container parent, Class<T> type,
+      Predicate<T> condition) {
+    for (Component child : parent.getComponents()) {
+      if (type.isInstance(child) && condition.test(type.cast(child))) {
+        return type.cast(child);
+      }
+      if (child instanceof Container) {
+        final T found = findOrNull((Container) child, type, condition);
+        if (found != null) {
+          return found;
+        }
+      }
+    }
+    return null;
+  }
+}

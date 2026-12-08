@@ -1,0 +1,66 @@
+@startuml
+title Album discovery - Activity diagram
+start
+:Enter title and optional artist;
+if (Album worker reserved?) then (yes)
+  :Ignore overlapping submission;
+  stop
+endif
+:Reserve worker; clear old state;
+:Execute search on worker thread;
+if (Title blank?) then (yes)
+  :Queue validation error;
+else (no)
+  :Trim title and artist;
+  :Search album releases via shared client;
+  if (Search succeeds?) then (yes)
+    :Queue matching editions (possibly empty);
+  else (no)
+    :Queue search error;
+  endif
+endif
+:Apply queued outcome on EDT only if still SEARCHING;
+:Release worker in done(); refresh controls;
+if (Album results available?) then (yes)
+  repeat
+    :Select edition and View tracks;
+    :Reserve worker; keep previous album list;
+    :Execute track retrieval on worker thread;
+    if (Cache hit?) then (yes)
+      :Return cached track list;
+    else (no)
+      :Look up selected release via shared client;
+      if (Lookup succeeds?) then (yes)
+        :Convert ordered tracks; cache snapshot;
+      else (no)
+        :Report lookup failure without caching;
+      endif
+    endif
+    :Queue outcome on EDT;
+    if (Still loading same edition?) then (yes)
+      :Show tracks (possibly empty) or track error;
+    else (no)
+      :Ignore obsolete outcome;
+    endif
+    :Release worker; refresh controls;
+    if (Tracks shown and song selected?) then (yes)
+      :Add selected song to current playlist;
+      if (Duplicate recording ID?) then (yes)
+        :Present duplicate error;
+      else (no)
+        :Save updated playlist and present library;
+      endif
+    endif
+    :Back to albums if browsing further;
+  repeat while (Browse another edition?) is (yes)
+endif
+:Close picker or sign out; reset presentation;
+note right
+  Back, close or account change may invalidate
+  presentation while a worker is active. They do
+  not cancel the network call or release the worker.
+  Unexpected worker failures are presented only
+  if the model is still awaiting an outcome.
+end note
+stop
+@enduml
