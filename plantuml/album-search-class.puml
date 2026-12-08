@@ -1,0 +1,129 @@
+@startuml
+title Album discovery - Class diagram
+skinparam classAttributeIconSize 0
+hide empty members
+package view {
+  class PlaylistView
+  class AlbumSearchPanel {
+    - worker : SwingWorker
+    - submitSearch()
+    - openSelected()
+    - start(begin : Runnable, operation : Runnable)
+    - finish(completed : SwingWorker)
+    + resetSearch()
+  }
+}
+package interface_adapter.album {
+  class AlbumController {
+    + search(title : String, artist : String)
+    + open(album : Album)
+  }
+  class AlbumPresenter {
+    - dispatch : Consumer<Runnable>
+    + prepareSuccessView(query : String, albums : List<Album>)
+    + prepareSuccessView(album : Album, songs : List<Song>)
+    + prepareFailView(error : String)
+  }
+  class AlbumViewModel {
+    - status : Status
+    - albums : List<Album>
+    - tracks : List<Song>
+    - selected : Album
+    + beginSearch()
+    + beginTracks(album : Album)
+    + back()
+    + reset()
+    + addListener(listener : PropertyChangeListener)
+  }
+  enum Status {
+    IDLE
+    SEARCHING
+    ALBUMS
+    LOADING_TRACKS
+    TRACKS
+    SEARCH_ERROR
+    TRACK_ERROR
+  }
+}
+package use_case.album {
+  interface AlbumSearchInputBoundary {
+    + execute(query : String, artist : String)
+  }
+  interface AlbumTracksInputBoundary {
+    + execute(album : Album)
+  }
+  interface AlbumSearchOutputBoundary {
+    + prepareSuccessView(query : String, albums : List<Album>)
+    + prepareFailView(error : String)
+  }
+  interface AlbumTracksOutputBoundary {
+    + prepareSuccessView(album : Album, songs : List<Song>)
+    + prepareFailView(error : String)
+  }
+  class AlbumSearchInteractor
+  class AlbumTracksInteractor
+  interface AlbumSearchDataAccessInterface {
+    + searchAlbums(query : String, artist : String) : List<Album>
+  }
+  interface AlbumTracksDataAccessInterface {
+    + loadTracks(album : Album) : List<Song>
+  }
+  class AlbumDiscoveryException
+}
+package entity {
+  class Album {
+    - id : String
+    - title : String
+    - artist : String
+    - releaseDate : String
+    - country : String
+    - artwork : URI
+  }
+  class Song
+}
+package data_access {
+  class MusicBrainzAlbumDataAccessObject
+  class CachingAlbumTracksDataAccessObject {
+    - cache : Map<String, List<Song>>
+    - capacity : int
+    + loadTracks(album : Album) : List<Song>
+  }
+  class MusicBrainzClient
+  class MusicBrainzMetadata
+}
+class AppBuilder <<composition root>>
+PlaylistView *-- AlbumSearchPanel
+AlbumSearchPanel --> AlbumController
+AlbumSearchPanel --> AlbumViewModel : observes
+AlbumController --> AlbumSearchInputBoundary
+AlbumController --> AlbumTracksInputBoundary
+AlbumSearchInteractor ..|> AlbumSearchInputBoundary
+AlbumTracksInteractor ..|> AlbumTracksInputBoundary
+AlbumSearchInteractor --> AlbumSearchOutputBoundary
+AlbumTracksInteractor --> AlbumTracksOutputBoundary
+AlbumSearchInteractor --> AlbumSearchDataAccessInterface
+AlbumTracksInteractor --> AlbumTracksDataAccessInterface
+AlbumPresenter ..|> AlbumSearchOutputBoundary
+AlbumPresenter ..|> AlbumTracksOutputBoundary
+AlbumPresenter --> AlbumViewModel
+AlbumViewModel --> Status
+AlbumViewModel --> Album
+AlbumViewModel --> Song
+AlbumSearchInteractor ..> AlbumDiscoveryException
+AlbumTracksInteractor ..> AlbumDiscoveryException
+MusicBrainzAlbumDataAccessObject ..|> AlbumSearchDataAccessInterface
+MusicBrainzAlbumDataAccessObject ..|> AlbumTracksDataAccessInterface
+CachingAlbumTracksDataAccessObject ..|> AlbumTracksDataAccessInterface
+CachingAlbumTracksDataAccessObject --> AlbumTracksDataAccessInterface : delegate
+MusicBrainzAlbumDataAccessObject --> MusicBrainzClient
+MusicBrainzAlbumDataAccessObject ..> MusicBrainzMetadata
+MusicBrainzAlbumDataAccessObject ..> Album
+MusicBrainzAlbumDataAccessObject ..> Song
+AppBuilder ..> AlbumController : wires
+AppBuilder ..> CachingAlbumTracksDataAccessObject : wraps track source
+note right of AlbumSearchPanel
+  The existing playlist callback adds the
+  selected Song through PlaylistView.
+  No duplicate playlist use case is needed.
+end note
+@enduml

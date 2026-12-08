@@ -1,0 +1,93 @@
+@startuml
+title Album discovery - Sequence diagram
+actor User
+participant AlbumSearchPanel as Panel
+participant "SwingWorker\n(background thread)" as Worker
+participant AlbumController as Controller
+participant AlbumSearchInteractor as Search
+participant AlbumTracksInteractor as Tracks
+participant CachingAlbumTracksDataAccessObject as Cache
+participant MusicBrainzAlbumDataAccessObject as DAO
+participant MusicBrainzClient as Client
+participant MusicBrainz as API
+participant AlbumPresenter as Presenter
+participant "Swing event queue (EDT)" as EDT
+participant AlbumViewModel as Model
+participant PlaylistView as Playlist
+User -> Panel : search(title, optional artist)
+Panel -> Model : beginSearch()
+Panel ->> Worker : execute()
+Worker -> Controller : search(title, artist)
+Controller -> Search : execute(title, artist)
+alt blank title
+  Search -> Presenter : prepareFailView(message)
+else valid title
+  Search -> DAO : searchAlbums(title, artist)
+  DAO -> Client : searchReleases(expression)
+  Client -> API : GET /ws/2/release
+  API --> Client : JSON / HTTP failure
+  Client --> DAO : JSON / IOException
+  alt success
+    DAO --> Search : List<Album>
+    Search -> Presenter : prepareSuccessView(query, albums)
+  else failure
+    DAO --> Search : AlbumDiscoveryException
+    Search -> Presenter : prepareFailView(message)
+  end
+end
+Presenter ->> EDT : dispatch.accept(update)
+EDT -> Model : showAlbums / showError (guarded)
+Model -> Panel : property change
+Worker ->> EDT : done()
+EDT -> Panel : finish(worker); release reservation
+== Open selected edition ==
+User -> Panel : View tracks
+Panel -> Model : beginTracks(album)
+Panel ->> Worker : execute()
+Worker -> Controller : open(album)
+Controller -> Tracks : execute(album)
+Tracks -> Cache : loadTracks(album)
+alt cache hit
+  Cache --> Tracks : read-only tracks
+else cache miss
+  Cache -> DAO : loadTracks(album)
+  DAO -> Client : lookupRelease(id)
+  Client -> API : GET /ws/2/release/{id}
+  API --> Client : JSON / HTTP failure
+  Client --> DAO : JSON / IOException
+  alt success
+    DAO --> Cache : ordered List<Song>
+    Cache -> Cache : store snapshot; evict LRU if full
+    Cache --> Tracks : read-only tracks
+  else failure
+    DAO --> Cache : AlbumDiscoveryException
+    Cache --> Tracks : propagate failure; no cache change
+  end
+end
+alt track retrieval success
+  Tracks -> Presenter : prepareSuccessView(album, songs)
+else failure
+  Tracks -> Presenter : prepareFailView(message)
+end
+Presenter ->> EDT : dispatch.accept(update)
+opt Back or close before presentation
+  User -> Panel : Back / close
+  Panel -> Model : back() / reset()
+end
+EDT -> Model : showTracks / showError
+alt still loading selected edition
+  Model -> Panel : property change; refresh tracks/error
+else obsolete outcome
+  note right of Model : Ignore stale update
+end
+Worker ->> EDT : done()
+EDT -> Panel : finish(worker); release reservation
+opt successful tracks and selected song
+  User -> Panel : Add to playlist
+  Panel -> Playlist : addSong.accept(selected)
+  note right of Playlist
+    Existing controller and use case check recording ID,
+    save the selected user's playlist and present results.
+  end note
+end
+@enduml

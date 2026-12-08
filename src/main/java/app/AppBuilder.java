@@ -1,5 +1,6 @@
 package app;
 
+import data_access.CachingAlbumTracksDataAccessObject;
 import data_access.FileUserDataAccessObject;
 import data_access.FilePlaylistDataAccessObject;
 import data_access.SampleSongs;
@@ -140,7 +141,8 @@ public class AppBuilder {
                 new MusicBrainzAlbumDataAccessObject(musicClient);
         final AlbumController albumController = new AlbumController(
                 new AlbumSearchInteractor(albumData, albumPresenter),
-                new AlbumTracksInteractor(albumData, albumPresenter));
+                new AlbumTracksInteractor(
+                        new CachingAlbumTracksDataAccessObject(albumData), albumPresenter));
 
         loggedInView.setPlaylistView(new PlaylistView(playlistController, shuffleController,
                 playlistViewModel, SampleSongs.all(), searchController, searchViewModel,

@@ -1,0 +1,38 @@
+@startuml
+title Album tracks - Caching Proxy design pattern
+skinparam classAttributeIconSize 0
+interface AlbumTracksDataAccessInterface <<Subject>> {
+  + loadTracks(album : Album) : List<Song>
+}
+class AlbumTracksInteractor <<Client>>
+class CachingAlbumTracksDataAccessObject <<Proxy>> {
+  - delegate : AlbumTracksDataAccessInterface
+  - capacity : int = 32
+  - cache : Map<String, List<Song>>
+  + loadTracks(album : Album) : List<Song>
+}
+class MusicBrainzAlbumDataAccessObject <<RealSubject>> {
+  + loadTracks(album : Album) : List<Song>
+}
+class MusicBrainzClient
+class AppBuilder <<composition root>>
+AlbumTracksInteractor --> AlbumTracksDataAccessInterface
+CachingAlbumTracksDataAccessObject ..|> AlbumTracksDataAccessInterface
+MusicBrainzAlbumDataAccessObject ..|> AlbumTracksDataAccessInterface
+CachingAlbumTracksDataAccessObject --> AlbumTracksDataAccessInterface : delegate
+MusicBrainzAlbumDataAccessObject --> MusicBrainzClient
+AppBuilder ..> CachingAlbumTracksDataAccessObject : constructs
+AppBuilder ..> MusicBrainzAlbumDataAccessObject : supplies delegate
+note right of CachingAlbumTracksDataAccessObject
+  Synchronized lookup and insertion.
+  Access-ordered LinkedHashMap (LRU).
+  Key: release ID; hit skips delegate.
+  Miss: immutable snapshot, evict eldest if needed.
+  Successful empty results cached; failures never cached.
+  Process-local; no persistence or time-based expiry.
+end note
+note bottom of AlbumTracksInteractor
+  No dependency on proxy or concrete MusicBrainz adapter.
+  The album search use case still calls the real DAO.
+end note
+@enduml
