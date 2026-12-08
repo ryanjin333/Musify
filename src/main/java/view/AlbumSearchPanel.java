@@ -220,7 +220,7 @@ final class AlbumSearchPanel extends JPanel {
         message.setText("Loading tracks for " + model.getSelected().getTitle() + "...");
         break;
       case TRACKS:
-        message.setText(model.getSelected().getTitle() + " · " + tracks.size() + " tracks");
+        message.setText(model.getSelected().getTitle() + " · " + tracks.size() + " available tracks");
         break;
       case SEARCH_ERROR:
         message.setText(model.getError() + " Press Enter to retry.");

@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.stream.Collectors;
 
 public final class SampleSongs {
+  private static final String SAMPLE_ALBUM_PREFIX = "sample-album:";
   private static final Album CASE_STUDY = new Album("Daniel Caesar", "CASE STUDY 01",
       "release/fbca2693-b11f-401d-8e69-ae2787a41782");
   private static final Album BLONDE = new Album("Frank Ocean", "Blonde",
@@ -36,6 +37,9 @@ public final class SampleSongs {
   private static final Album TAKE_TIME = new Album("Giveon",
       "When It’s All Said and Done… Take Time",
       "release-group/9dcb6a39-3b30-47c8-931a-533bb601dab8");
+
+  private static final List<Album> ALBUMS = Arrays.asList(CASE_STUDY, BLONDE, PND_TWO,
+      GRADUATION, TAKE_CARE, SYRE, NECTAR, IGOR, GABRIEL, WHAT_COULD_GO_WRONG, TAKE_TIME);
 
   private static final List<Song> SONGS = Collections.unmodifiableList(Arrays.asList(
       CASE_STUDY.song("cyanide", "CYANIDE", 195),
@@ -89,7 +93,7 @@ public final class SampleSongs {
       "sample:earfquake", "ye3Rhb9ddWk");
 
   static String youtubeVideo(Song song) {
-    if (song.getId().startsWith("sample:")) {
+    if (isSampleSong(song)) {
       return YOUTUBE_VIDEOS.get(song.getId());
     }
     return SONGS.stream()
@@ -117,6 +121,34 @@ public final class SampleSongs {
             || (mode != SearchMode.TITLE && artist.contains(term)));
   }
 
+  static List<entity.Album> searchAlbums(String title, String artist) {
+    final String titleQuery = title.toLowerCase(Locale.ROOT);
+    final String artistQuery = artist == null ? "" : artist.trim().toLowerCase(Locale.ROOT);
+    return ALBUMS.stream()
+        .filter(album -> album.title.toLowerCase(Locale.ROOT).contains(titleQuery)
+            && album.artist.toLowerCase(Locale.ROOT).contains(artistQuery))
+        .map(Album::summary)
+        .collect(Collectors.toList());
+  }
+
+  static boolean isSampleSong(Song song) {
+    return song.getId().startsWith("sample:");
+  }
+
+  static boolean isSampleAlbum(entity.Album album) {
+    return album.getId().startsWith(SAMPLE_ALBUM_PREFIX);
+  }
+
+  static List<Song> albumTracks(entity.Album album) {
+    if (ALBUMS.stream().noneMatch(sample -> sample.title.equalsIgnoreCase(album.getTitle())
+        && sample.artist.equalsIgnoreCase(album.getArtist()))) {
+      return Collections.emptyList();
+    }
+    return SONGS.stream()
+        .filter(song -> album.getTitle().equalsIgnoreCase(song.getAlbum()))
+        .collect(Collectors.toList());
+  }
+
   private SampleSongs() {
   }
 
@@ -129,14 +161,20 @@ public final class SampleSongs {
   }
 
   private static final class Album {
+    private final String id;
     private final String artist;
     private final String title;
     private final URI artwork;
 
     Album(String artist, String title, String release) {
+      id = SAMPLE_ALBUM_PREFIX + release;
       this.artist = artist;
       this.title = title;
       artwork = URI.create("https://coverartarchive.org/" + release + "/front-250");
+    }
+
+    entity.Album summary() {
+      return new entity.Album(id, title, artist, "", "", artwork);
     }
 
     Song song(String id, String name, int seconds) {

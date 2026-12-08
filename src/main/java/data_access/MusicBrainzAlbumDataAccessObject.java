@@ -46,20 +46,37 @@ public final class MusicBrainzAlbumDataAccessObject implements AlbumSearchDataAc
     try {
       if (artist == null || artist.trim().isEmpty()) {
         final String expression = "releasegroup:" + quote(albumTitle) + " AND primarytype:album";
-        return readAlbumGroups(searchAlbumGroups(expression, albumTitle), albumTitle);
+        return searchAlbumGroups(expression, albumTitle);
       }
       final String expression = "release:" + quote(albumTitle) + " AND primarytype:album"
           + " AND artist:" + quote(artist.trim());
       final JSONObject response = client.searchReleases(expression);
       return readAlbums(response.getJSONArray("releases"));
     } catch (IOException | JSONException exception) {
+      final List<Album> local = SampleSongs.searchAlbums(albumTitle, artist);
+      if (!local.isEmpty() && !Thread.currentThread().isInterrupted()) {
+        return local;
+      }
       throw new AlbumDiscoveryException(exception);
     }
   }
 
-  private JSONArray searchAlbumGroups(String expression, String albumTitle) throws IOException {
+  private List<Album> includeLocalAlbums(List<Album> results, String title, String artist) {
+    final List<Album> albums = new ArrayList<>();
+    for (Album local : SampleSongs.searchAlbums(title, artist)) {
+      if (results.stream().noneMatch(album -> album.getTitle().equalsIgnoreCase(local.getTitle())
+          && album.getArtist().equalsIgnoreCase(local.getArtist()))) {
+        albums.add(local);
+      }
+    }
+    albums.addAll(results);
+    return albums;
+  }
+
+  private List<Album> searchAlbumGroups(String expression, String albumTitle) throws IOException {
     try {
-      return client.searchReleaseGroups(expression).getJSONArray("release-groups");
+      return readAlbumGroups(client.searchReleaseGroups(expression)
+          .getJSONArray("release-groups"), albumTitle);
     } catch (IOException exception) {
       if (Thread.currentThread().isInterrupted()) {
         throw exception;
@@ -73,7 +90,7 @@ public final class MusicBrainzAlbumDataAccessObject implements AlbumSearchDataAc
           albums.put(group);
         }
       }
-      return albums;
+      return includeLocalAlbums(readAlbumGroups(albums, albumTitle), albumTitle, null);
     }
   }
 
@@ -132,13 +149,22 @@ public final class MusicBrainzAlbumDataAccessObject implements AlbumSearchDataAc
 
   @Override
   public List<Song> loadTracks(Album album) throws AlbumDiscoveryException {
+    if (SampleSongs.isSampleAlbum(album)) {
+      return SampleSongs.albumTracks(album);
+    }
     try {
       final JSONObject release = client.lookupRelease(album.getId());
       if (!album.getId().equalsIgnoreCase(MusicBrainzMetadata.text(release, "id"))) {
         throw new JSONException("Release response does not match the selected edition.");
       }
       return readTracks(release.getJSONArray("media"), album);
-    } catch (IOException | JSONException exception) {
+    } catch (IOException exception) {
+      final List<Song> local = SampleSongs.albumTracks(album);
+      if (!local.isEmpty() && !Thread.currentThread().isInterrupted()) {
+        return local;
+      }
+      throw new AlbumDiscoveryException(exception);
+    } catch (JSONException exception) {
       throw new AlbumDiscoveryException(exception);
     }
   }
