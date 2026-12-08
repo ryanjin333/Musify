@@ -58,6 +58,8 @@ package "Data access / external" {
   class MusicBrainzSearchDataAccessObject
   class MusicBrainzClient {
     +searchRecordings(query: String): JSONObject
+    -getJson(url: HttpUrl): JSONObject
+    -requestOnce(request: Request): JSONObject
   }
   class MusicBrainzMetadata <<utility>>
 }
@@ -87,6 +89,12 @@ MusicBrainzSearchDataAccessObject ..> Song
 AppBuilder ..> PlaylistView : constructs
 AppBuilder ..> SearchPresenter : wires dispatcher
 AppBuilder ..> MusicBrainzSearchDataAccessObject : constructs
+
+note right of MusicBrainzClient
+  Shared with album discovery.
+  Serialized pacing and at most one retry
+  for eligible transient failures.
+end note
 
 legend bottom
   Solid arrow: stored reference or association

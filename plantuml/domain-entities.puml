@@ -1,0 +1,82 @@
+@startuml
+title Musify - Domain entities and relationships
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+hide empty members
+
+package entity {
+  class User {
+    - name : String {readOnly}
+    - password : String {readOnly}
+    + getName() : String
+    + getPassword() : String
+  }
+  class UserFactory {
+    + create(name : String, password : String) : User
+  }
+  class Playlist {
+    - id : UUID {readOnly}
+    - name : String {readOnly}
+    - tracks : List<Song> {readOnly}
+    + getId() : UUID
+    + getName() : String
+    + getTracks() : List<Song>
+    + withTracks(tracks : List<Song>) : Playlist
+    + withName(name : String) : Playlist
+  }
+  class Song {
+    - id : String {readOnly}
+    - title : String {readOnly}
+    - artist : String {readOnly}
+    - album : String {readOnly}
+    - durationSeconds : int {readOnly}
+    - artwork : URI {readOnly}
+    + getId() : String
+    + getTitle() : String
+    + getArtist() : String
+    + getAlbum() : String
+    + getDurationSeconds() : int
+    + getArtwork() : URI
+  }
+  class Album {
+    - id : String {readOnly}
+    - title : String {readOnly}
+    - artist : String {readOnly}
+    - releaseDate : String {readOnly}
+    - country : String {readOnly}
+    - artwork : URI {readOnly}
+    + getId() : String
+    + getTitle() : String
+    + getArtist() : String
+    + getReleaseDate() : String
+    + getCountry() : String
+    + getArtwork() : URI
+  }
+}
+
+UserFactory ..> User : creates
+Playlist "0..*" --> "0..*" Song : tracks {ordered}
+
+note left of User
+  Playlist ownership is resolved by username
+  through PlaylistDataAccessInterface and storage.
+  User has no direct Playlist collection.
+end note
+note bottom of Playlist
+  Defensive copy of the ordered list.
+  withName / withTracks create new snapshots
+  with the same playlist UUID.
+end note
+note bottom of Song
+  Duplicate prevention compares recording IDs
+  in PlaylistInteractor, not titles or object identity.
+  Unknown duration is represented by 0 in discovery;
+  artwork URI may be null.
+end note
+note right of Album
+  Represents a release edition, not a release group.
+  Tracks are retrieved separately by the album use case.
+  Song stores album title as String, not an Album reference.
+  Unknown date / territory can be empty strings.
+end note
+@enduml

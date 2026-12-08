@@ -32,8 +32,18 @@ else No outstanding worker
   else Valid input
     Interactor -> DAO : searchSongs(trimmed text, mode)
     DAO -> Client : searchRecordings(expression)
+    Client -> Client : waitForRequestSlot()
     Client -> API : paced HTTPS GET
-    API --> Client : response
+    API --> Client : response / transport failure
+    opt Eligible transient failure and allowed cooldown
+      Client -> Client : log; wait for backoff / Retry-After
+      Client -> API : retry GET once
+      API --> Client : response / transport failure
+    end
+    note right of Client
+      Long cooldown may reject a request before sending it.
+      Permanent failures and invalid JSON are not retried.
+    end note
     alt Valid response
       Client --> DAO : JSONObject
       DAO -> DAO : Map recordings to Song objects

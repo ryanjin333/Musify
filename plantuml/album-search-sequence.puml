@@ -24,8 +24,14 @@ alt blank title
 else valid title
   Search -> DAO : searchAlbums(title, artist)
   DAO -> Client : searchReleases(expression)
+  Client -> Client : waitForRequestSlot()
   Client -> API : GET /ws/2/release
-  API --> Client : JSON / HTTP failure
+  API --> Client : JSON / HTTP or transport failure
+  opt Eligible transient failure and allowed cooldown
+    Client -> Client : log; wait for backoff / Retry-After
+    Client -> API : retry GET once
+    API --> Client : response / transport failure
+  end
   Client --> DAO : JSON / IOException
   alt success
     DAO --> Search : List<Album>
@@ -41,7 +47,7 @@ Model -> Panel : property change
 Worker ->> EDT : done()
 EDT -> Panel : finish(worker); release reservation
 == Open selected edition ==
-User -> Panel : View tracks
+User -> Panel : View tracks / double-click edition
 Panel -> Model : beginTracks(album)
 Panel ->> Worker : execute()
 Worker -> Controller : open(album)
@@ -52,8 +58,18 @@ alt cache hit
 else cache miss
   Cache -> DAO : loadTracks(album)
   DAO -> Client : lookupRelease(id)
+  Client -> Client : waitForRequestSlot()
   Client -> API : GET /ws/2/release/{id}
-  API --> Client : JSON / HTTP failure
+  API --> Client : JSON / HTTP or transport failure
+  opt Eligible transient failure and allowed cooldown
+    Client -> Client : log; wait for backoff / Retry-After
+    Client -> API : retry GET once
+    API --> Client : response / transport failure
+  end
+  note right of Client
+    Long server cooldown may prevent sending a request.
+    Invalid JSON and permanent failures are not retried.
+  end note
   Client --> DAO : JSON / IOException
   alt success
     DAO --> Cache : ordered List<Song>
