@@ -42,7 +42,8 @@ concepts taught in CSC207, and contribute fairly to the project.
 
 ## AI Use
 
-- Our agreed policy on AI tools is: [team to confirm permitted uses].
+- AI tools are allowed as long as members understand what the tools are doing
+  and can explain any work they contribute.
 - Any AI use must follow course rules and this team agreement.
 - Members remain responsible for understanding, checking, and testing any work
   they contribute.
