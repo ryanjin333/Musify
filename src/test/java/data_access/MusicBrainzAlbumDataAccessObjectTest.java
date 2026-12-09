@@ -237,24 +237,6 @@ class MusicBrainzAlbumDataAccessObjectTest {
   }
 
   @Test
-  void findsBundledAlbumTracksDuringServiceOutage() throws Exception {
-    final MusicBrainzAlbumDataAccessObject dao = returning(503, "Unavailable", request -> { });
-    final List<Album> albums = dao.searchAlbums("Blonde", "Frank Ocean");
-    assertEquals(1, albums.size());
-    assertEquals("Frank Ocean", albums.get(0).getArtist());
-    assertTrue(dao.loadTracks(albums.get(0)).stream()
-        .anyMatch(song -> "Pink + White".equals(song.getTitle())));
-  }
-
-  @Test
-  void findsBundledTracksWhenKnownRemoteAlbumCannotBeLoaded() throws Exception {
-    final MusicBrainzAlbumDataAccessObject dao = returning(503, "Unavailable", request -> { });
-    final Album blonde = new Album(EDITION, "Blonde", "Frank Ocean", "2016", "", null);
-    assertTrue(dao.loadTracks(blonde).stream()
-        .anyMatch(song -> "Pink + White".equals(song.getTitle())));
-  }
-
-  @Test
   void sharesRequestPacingAcrossSongSearchAndAlbumLookup() throws Exception {
     final long[] times = new long[2];
     final int[] calls = {0};

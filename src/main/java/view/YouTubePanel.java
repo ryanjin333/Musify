@@ -25,6 +25,7 @@ import javafx.scene.web.WebEngine;
 import javafx.scene.web.WebView;
 import javafx.util.Duration;
 import javax.swing.BorderFactory;
+import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
@@ -37,19 +38,25 @@ final class YouTubePanel extends JPanel {
   private final RecordingLinks recordingLinks;
   private SwingWorker<List<String>, Void> lookup;
   private final JLabel status = label("", 12, Font.PLAIN, MUTED);
+  private final JButton youtubeMusic;
   private Session session;
 
   YouTubePanel(PlaybackBar player, RecordingLinks recordingLinks) {
     super(new BorderLayout(0, 10));
     this.player = player;
     this.recordingLinks = recordingLinks;
+    youtubeMusic = YouTubeMusicSearch.button(this, () -> {
+      final Song song = player.currentSong();
+      return song == null ? "" : song.getTitle() + " " + song.getArtist();
+    });
     setBackground(SURFACE);
     setBorder(BorderFactory.createEmptyBorder(10, 8, 8, 8));
-    add(status, BorderLayout.SOUTH);
+    add(YouTubeMusicSearch.footer(status, youtubeMusic), BorderLayout.SOUTH);
   }
 
   void findVideo() {
     cancelLookup();
+    youtubeMusic.setVisible(false);
     final Song song = player.currentSong();
     if (song == null) {
       status.setText("Select a song first.");
@@ -76,14 +83,14 @@ final class YouTubePanel extends JPanel {
         try {
           final Iterator<String> videos = get().iterator();
           if (!videos.hasNext()) {
-            status.setText("No video found for this song.");
+            showUnavailable("No video found for this song.");
           } else {
             loadVideo(videos);
           }
         } catch (InterruptedException exception) {
           Thread.currentThread().interrupt();
         } catch (ExecutionException exception) {
-          status.setText("Could not look up this song.");
+          showUnavailable("Could not look up this song.");
         }
       }
     };
@@ -113,8 +120,13 @@ final class YouTubePanel extends JPanel {
       player.attachVideo(session);
       session.start(videos.next());
     } catch (IOException | RuntimeException | LinkageError exception) {
-      status.setText("The embedded browser could not start.");
+      showUnavailable("The embedded browser could not start.");
     }
+  }
+
+  private void showUnavailable(String message) {
+    status.setText(message);
+    youtubeMusic.setVisible(true);
   }
 
   private static HttpServer servePlayer() throws IOException {
@@ -222,7 +234,7 @@ final class YouTubePanel extends JPanel {
             loadVideo(alternatives);
           } else {
             player.detachVideo();
-            status.setText(message);
+            showUnavailable(message);
           }
         }
       });
@@ -255,6 +267,7 @@ final class YouTubePanel extends JPanel {
       revalidate();
       repaint();
       status.setText("");
+      youtubeMusic.setVisible(false);
       Platform.runLater(() -> {
         if (polling != null) {
           polling.stop();

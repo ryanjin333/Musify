@@ -46,10 +46,6 @@ public final class CachingAlbumTracksDataAccessObject implements AlbumTracksData
     // A failed delegation leaves the cache unchanged so a later request can try again.
     final List<Song> loaded = Collections.unmodifiableList(
         new ArrayList<>(delegate.loadTracks(album)));
-    // A partial bundled track list must not replace the full remote edition in the cache.
-    if (!SampleSongs.isSampleAlbum(album) && loaded.stream().anyMatch(SampleSongs::isSampleSong)) {
-      return loaded;
-    }
     cache.put(id, loaded);
     if (cache.size() > capacity) {
       cache.remove(cache.keySet().iterator().next());

@@ -35,6 +35,7 @@ final class AlbumSearchPanel extends JPanel {
   private final JButton back = button("Back to albums");
   private final JButton open = button("View tracks");
   private final JButton add = button("Add to playlist");
+  private final JButton youtubeMusic;
   private final JTextArea message = new JTextArea(2, 1);
   private final DefaultListModel<Album> albums = new DefaultListModel<>();
   private final DefaultListModel<Song> tracks = new DefaultListModel<>();
@@ -52,6 +53,7 @@ final class AlbumSearchPanel extends JPanel {
     super(new BorderLayout(0, 10));
     this.controller = controller;
     this.model = model;
+    youtubeMusic = YouTubeMusicSearch.button(this, this::youtubeMusicQuery);
     setOpaque(false);
     setBorder(BorderFactory.createEmptyBorder(16, 14, 14, 14));
     add(header(), BorderLayout.NORTH);
@@ -103,7 +105,7 @@ final class AlbumSearchPanel extends JPanel {
     message.setWrapStyleWord(true);
     message.setForeground(LibraryStyle.MUTED);
     message.setFont(title.getFont().deriveFont(12f));
-    header.add(message, BorderLayout.SOUTH);
+    header.add(YouTubeMusicSearch.footer(message, youtubeMusic), BorderLayout.SOUTH);
     return header;
   }
 
@@ -201,14 +203,23 @@ final class AlbumSearchPanel extends JPanel {
     return model.getSelected() != null;
   }
 
+  private String youtubeMusicQuery() {
+    final Album album = model.getSelected();
+    return album == null ? title.getText() : album.getTitle() + " " + album.getArtist();
+  }
+
   private void updateControls() {
     final boolean busy = isBusy();
+    final AlbumViewModel.Status status = model.getStatus();
+    youtubeMusic.setVisible(!busy && (status == AlbumViewModel.Status.SEARCH_ERROR
+        || status == AlbumViewModel.Status.TRACK_ERROR
+        || (status == AlbumViewModel.Status.ALBUMS && albums.isEmpty())));
     back.setVisible(isTrackPage());
     open.setEnabled(!busy && model.getStatus() == AlbumViewModel.Status.ALBUMS
         && albumList.getSelectedValue() != null);
     add.setEnabled(!busy && model.getStatus() == AlbumViewModel.Status.TRACKS
         && trackList.getSelectedValue() != null);
-    switch (model.getStatus()) {
+    switch (status) {
       case SEARCHING:
         message.setText("Searching MusicBrainz albums...");
         break;

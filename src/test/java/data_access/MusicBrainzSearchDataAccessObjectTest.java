@@ -157,7 +157,7 @@ class MusicBrainzSearchDataAccessObjectTest {
   }
 
   @Test
-  void linkedSearchKeepsOnlyRecordingsWithYouTubeVideoLinks() throws SearchException {
+  void linkedSearchKeepsOnlyRecordingsWithVideosVerifiedByYouTube() throws SearchException {
     final OkHttpClient http = new OkHttpClient.Builder().addInterceptor(chain -> {
       final okhttp3.HttpUrl url = chain.request().url();
       final JSONObject body;
@@ -168,7 +168,8 @@ class MusicBrainzSearchDataAccessObjectTest {
       } else {
         assertEquals("url-rels", url.queryParameter("inc"));
         final String stream = url.encodedPath().endsWith(SECOND_ID)
-            ? "https://www.youtube.com/watch?v=M7lc1UVf-VE" : "https://example.org/song";
+            ? "https://music.youtube.com/watch?v=M7lc1UVf-VE"
+            : "https://www.youtube.com/watch?v=abcdefghijk";
         body = new JSONObject().put("relations", new JSONArray()
             .put(new JSONObject().put("type", "free streaming")
                 .put("url", new JSONObject().put("resource", stream))));
@@ -177,16 +178,26 @@ class MusicBrainzSearchDataAccessObjectTest {
           .code(200).message("OK")
           .body(ResponseBody.create(body.toString(), MediaType.get("application/json"))).build();
     }).build();
+    final OkHttpClient youtube = new OkHttpClient.Builder().addInterceptor(chain -> {
+      assertEquals("/oembed", chain.request().url().encodedPath());
+      final String video = chain.request().url().queryParameter("url");
+      final boolean available = video.endsWith("M7lc1UVf-VE");
+      return new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+          .code(available ? 200 : 404).message("Test response")
+          .body(ResponseBody.create("{\"type\":\"video\",\"html\":\"<iframe></iframe>\"}", null))
+          .build();
+    }).build();
     final MusicBrainzClient client = new MusicBrainzClient(http);
     final MusicBrainzSearchDataAccessObject dao =
-        new MusicBrainzSearchDataAccessObject(client, Collections::emptyMap);
+        new MusicBrainzSearchDataAccessObject(client, Collections::emptyMap,
+            new YouTubeVideoVerifier(youtube));
     final List<Song> matches = dao.searchYouTubeSongs("MusicBrainz", SearchMode.ALL);
     assertEquals(1, matches.size());
     assertEquals("musicbrainz:" + SECOND_ID, matches.get(0).getId());
   }
 
   @Test
-  void findsPlayableSampleWhenMusicBrainzIsUnavailable() throws Exception {
+  void neverSubstitutesSampleSongsWhenMusicBrainzIsUnavailable() {
     final OkHttpClient http = new OkHttpClient.Builder().addInterceptor(chain ->
         new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
             .code(503).message("Service busy")
@@ -197,10 +208,8 @@ class MusicBrainzSearchDataAccessObjectTest {
         nanos -> clock[0] += nanos);
     final MusicBrainzSearchDataAccessObject dao =
         new MusicBrainzSearchDataAccessObject(client, Collections::emptyMap);
-    final List<Song> songs = dao.searchYouTubeSongs("Her Way PARTYNEXTDOOR", SearchMode.ALL);
-    assertEquals(1, songs.size());
-    assertEquals("sample:her-way", songs.get(0).getId());
-    assertEquals(1, dao.lookupSongVideoLinks(songs.get(0)).size());
+    assertThrows(SearchException.class,
+        () -> dao.searchYouTubeSongs("Her Way PARTYNEXTDOOR", SearchMode.ALL));
   }
 
   private void assertSearchExpression(String query, SearchMode mode, String expected)

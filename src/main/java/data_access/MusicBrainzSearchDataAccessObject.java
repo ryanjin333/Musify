@@ -17,13 +17,13 @@ import org.json.JSONObject;
 import use_case.search.SearchDataAccessInterface;
 import use_case.search.SearchException;
 import use_case.search.SearchMode;
-import util.YouTubeLink;
 
 /** Adapts MusicBrainz recording search results to Musify songs. */
 public final class MusicBrainzSearchDataAccessObject implements SearchDataAccessInterface {
   private static final String SONG_ID_PREFIX = "musicbrainz:";
   private final MusicBrainzClient client;
   private final Supplier<Map<String, Long>> recentListens;
+  private final YouTubeVideoVerifier videoVerifier;
 
   /**
    * Creates a data source using the shared MusicBrainz client.
@@ -40,8 +40,14 @@ public final class MusicBrainzSearchDataAccessObject implements SearchDataAccess
 
   MusicBrainzSearchDataAccessObject(MusicBrainzClient client,
       Supplier<Map<String, Long>> recentListens) {
+    this(client, recentListens, new YouTubeVideoVerifier());
+  }
+
+  MusicBrainzSearchDataAccessObject(MusicBrainzClient client,
+      Supplier<Map<String, Long>> recentListens, YouTubeVideoVerifier videoVerifier) {
     this.client = client;
     this.recentListens = recentListens;
+    this.videoVerifier = videoVerifier;
   }
 
   @Override
@@ -61,9 +67,8 @@ public final class MusicBrainzSearchDataAccessObject implements SearchDataAccess
     }
   }
 
-  /** Searches MusicBrainz and retains recordings with a linked YouTube video. */
+  /** Searches MusicBrainz and retains recordings with an available linked YouTube video. */
   public List<Song> searchYouTubeSongs(String query, SearchMode mode) throws SearchException {
-    final List<Song> localMatches = SampleSongs.searchPlayableSongs(query, mode);
     final String expression = searchExpression(query, mode);
     final List<Song> matches = new ArrayList<>();
     final Set<String> checked = new HashSet<>();
@@ -79,12 +84,10 @@ public final class MusicBrainzSearchDataAccessObject implements SearchDataAccess
       if (matches.isEmpty()) {
         collectLinkedSongs(expression, checked, matches);
       }
-    } catch (IOException | JSONException | SearchException exception) {
-      if (localMatches.isEmpty() || Thread.currentThread().isInterrupted()) {
-        throw new SearchException(exception);
-      }
+    } catch (IOException | JSONException exception) {
+      throw new SearchException(exception);
     }
-    return matches.isEmpty() ? localMatches : matches;
+    return matches;
   }
 
   private void collectLinkedSongs(String expression, Set<String> checked, List<Song> matches)
@@ -99,8 +102,7 @@ public final class MusicBrainzSearchDataAccessObject implements SearchDataAccess
       }
       final String id = song.getId().substring(SONG_ID_PREFIX.length());
       try {
-        if (SampleSongs.youtubeVideo(song) != null || client.lookupRecordingLinks(id).stream()
-            .anyMatch(link -> YouTubeLink.videoId(link) != null)) {
+        if (!verifiedLinks(id).isEmpty()) {
           matches.add(song);
         }
       } catch (IOException exception) {
@@ -118,17 +120,18 @@ public final class MusicBrainzSearchDataAccessObject implements SearchDataAccess
 
   /** Finds video links for a saved song, including older entries without a recording ID. */
   public List<String> lookupSongVideoLinks(Song song) throws IOException {
-    final String sampleVideo = SampleSongs.youtubeVideo(song);
-    if (sampleVideo != null) {
-      return Collections.singletonList("https://www.youtube.com/watch?v=" + sampleVideo);
-    }
+    final Set<String> checked = new HashSet<>();
     if (song.getId().startsWith(SONG_ID_PREFIX)) {
-      return client.lookupRecordingLinks(song.getId().substring(SONG_ID_PREFIX.length()));
+      final String id = song.getId().substring(SONG_ID_PREFIX.length());
+      checked.add(id);
+      final List<String> links = verifiedLinks(id);
+      if (!links.isEmpty()) {
+        return links;
+      }
     }
 
     final String query = "recording:" + quote(song.getTitle()) + " AND artist:"
         + quote(song.getArtist());
-    final Set<String> checked = new HashSet<>();
     for (String expression : new String[] {query + " AND video:true", query}) {
       final JSONArray recordings = client.searchRecordings(expression).getJSONArray("recordings");
       int lookups = 0;
@@ -143,14 +146,18 @@ public final class MusicBrainzSearchDataAccessObject implements SearchDataAccess
             && song.getTitle().equalsIgnoreCase(MusicBrainzMetadata.text(recording, "title"))
             && song.getArtist().equalsIgnoreCase(artist) && checked.add(id)) {
           lookups++;
-          final List<String> links = client.lookupRecordingLinks(id);
-          if (links.stream().anyMatch(link -> YouTubeLink.videoId(link) != null)) {
+          final List<String> links = verifiedLinks(id);
+          if (!links.isEmpty()) {
             return links;
           }
         }
       }
     }
     return Collections.emptyList();
+  }
+
+  private List<String> verifiedLinks(String recordingId) throws IOException {
+    return videoVerifier.availableLinks(client.lookupRecordingLinks(recordingId));
   }
 
   private String searchExpression(String query, SearchMode mode) {

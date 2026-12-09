@@ -172,10 +172,18 @@ class AlbumSearchPanelTest {
     SwingUtilities.invokeAndWait(() -> {
       assertEquals(AlbumViewModel.Status.TRACK_ERROR, model.getStatus());
       assertFalse(button("Add to playlist").isEnabled());
+      assertTrue(button("Search YouTube Music").isVisible());
       button("Back to albums").doClick();
       assertEquals(AlbumViewModel.Status.ALBUMS, model.getStatus());
       assertTrue(field("Album title").isEnabled());
+      assertFalse(button("Search YouTube Music").isVisible());
     });
+  }
+
+  @Test
+  void preservesPunctuationInTheYouTubeMusicQuery() {
+    assertEquals("https://music.youtube.com/search?q=Pink+%2B+White+%26+Frank+Ocean",
+        YouTubeMusicSearch.searchUri("Pink + White & Frank Ocean").toString());
   }
 
   @Test

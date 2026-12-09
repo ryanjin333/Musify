@@ -25,7 +25,7 @@ public final class YouTubeLink {
         return checkedId(path.substring(1));
       }
       if ("youtube.com".equalsIgnoreCase(host) || "www.youtube.com".equalsIgnoreCase(host)
-          || "m.youtube.com".equalsIgnoreCase(host)) {
+          || "m.youtube.com".equalsIgnoreCase(host) || "music.youtube.com".equalsIgnoreCase(host)) {
         if ("/watch".equals(path) && url.getRawQuery() != null) {
           for (String parameter : url.getRawQuery().split("&")) {
             if (parameter.startsWith("v=")) {

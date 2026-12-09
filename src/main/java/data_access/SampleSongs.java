@@ -2,17 +2,12 @@ package data_access;
 
 import entity.Playlist;
 import entity.Song;
-import use_case.search.SearchMode;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
-import java.util.Locale;
-import java.util.stream.Collectors;
 
 public final class SampleSongs {
-  private static final String SAMPLE_ALBUM_PREFIX = "sample-album:";
   private static final Album CASE_STUDY = new Album("Daniel Caesar", "CASE STUDY 01",
       "release/fbca2693-b11f-401d-8e69-ae2787a41782");
   private static final Album BLONDE = new Album("Frank Ocean", "Blonde",
@@ -37,9 +32,6 @@ public final class SampleSongs {
   private static final Album TAKE_TIME = new Album("Giveon",
       "When It’s All Said and Done… Take Time",
       "release-group/9dcb6a39-3b30-47c8-931a-533bb601dab8");
-
-  private static final List<Album> ALBUMS = Arrays.asList(CASE_STUDY, BLONDE, PND_TWO,
-      GRADUATION, TAKE_CARE, SYRE, NECTAR, IGOR, GABRIEL, WHAT_COULD_GO_WRONG, TAKE_TIME);
 
   private static final List<Song> SONGS = Collections.unmodifiableList(Arrays.asList(
       CASE_STUDY.song("cyanide", "CYANIDE", 195),
@@ -82,73 +74,6 @@ public final class SampleSongs {
       TAKE_TIME.song("like-i-want-you", "Like I Want You", 225),
       TAKE_TIME.song("favorite-mistake", "Favorite Mistake", 173)));
 
-  private static final Map<String, String> YOUTUBE_VIDEOS = Map.of(
-      "sample:cyanide", "CYlP8KAW5Dc",
-      "sample:pink-white", "9cHbvRUALrc",
-      "sample:her-way", "UPMs7LgN1Pg",
-      "sample:entropy", "bAd8QIErR04",
-      "sample:vampire", "VjyL1Re1_iI",
-      "sample:favorite-mistake", "I-r9zo5I38s",
-      "sample:understand", "XxEKH34XhN0",
-      "sample:earfquake", "ye3Rhb9ddWk");
-
-  static String youtubeVideo(Song song) {
-    if (isSampleSong(song)) {
-      return YOUTUBE_VIDEOS.get(song.getId());
-    }
-    return SONGS.stream()
-        .filter(sample -> sample.getTitle().equalsIgnoreCase(song.getTitle())
-            && sample.getArtist().equalsIgnoreCase(song.getArtist()))
-        .map(Song::getId)
-        .filter(YOUTUBE_VIDEOS::containsKey)
-        .map(YOUTUBE_VIDEOS::get)
-        .findFirst().orElse(null);
-  }
-
-  static List<Song> searchPlayableSongs(String query, SearchMode mode) {
-    final String[] terms = query.trim().toLowerCase(Locale.ROOT).split("\\s+");
-    return SONGS.stream()
-        .filter(song -> YOUTUBE_VIDEOS.containsKey(song.getId()))
-        .filter(song -> matches(song, terms, mode))
-        .collect(Collectors.toList());
-  }
-
-  private static boolean matches(Song song, String[] terms, SearchMode mode) {
-    final String title = song.getTitle().toLowerCase(Locale.ROOT);
-    final String artist = song.getArtist().toLowerCase(Locale.ROOT);
-    return Arrays.stream(terms).allMatch(term ->
-        (mode != SearchMode.ARTIST && title.contains(term))
-            || (mode != SearchMode.TITLE && artist.contains(term)));
-  }
-
-  static List<entity.Album> searchAlbums(String title, String artist) {
-    final String titleQuery = title.toLowerCase(Locale.ROOT);
-    final String artistQuery = artist == null ? "" : artist.trim().toLowerCase(Locale.ROOT);
-    return ALBUMS.stream()
-        .filter(album -> album.title.toLowerCase(Locale.ROOT).contains(titleQuery)
-            && album.artist.toLowerCase(Locale.ROOT).contains(artistQuery))
-        .map(Album::summary)
-        .collect(Collectors.toList());
-  }
-
-  static boolean isSampleSong(Song song) {
-    return song.getId().startsWith("sample:");
-  }
-
-  static boolean isSampleAlbum(entity.Album album) {
-    return album.getId().startsWith(SAMPLE_ALBUM_PREFIX);
-  }
-
-  static List<Song> albumTracks(entity.Album album) {
-    if (ALBUMS.stream().noneMatch(sample -> sample.title.equalsIgnoreCase(album.getTitle())
-        && sample.artist.equalsIgnoreCase(album.getArtist()))) {
-      return Collections.emptyList();
-    }
-    return SONGS.stream()
-        .filter(song -> album.getTitle().equalsIgnoreCase(song.getAlbum()))
-        .collect(Collectors.toList());
-  }
-
   private SampleSongs() {
   }
 
@@ -161,20 +86,14 @@ public final class SampleSongs {
   }
 
   private static final class Album {
-    private final String id;
     private final String artist;
     private final String title;
     private final URI artwork;
 
     Album(String artist, String title, String release) {
-      id = SAMPLE_ALBUM_PREFIX + release;
       this.artist = artist;
       this.title = title;
       artwork = URI.create("https://coverartarchive.org/" + release + "/front-250");
-    }
-
-    entity.Album summary() {
-      return new entity.Album(id, title, artist, "", "", artwork);
     }
 
     Song song(String id, String name, int seconds) {
