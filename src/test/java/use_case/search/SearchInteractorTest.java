@@ -83,29 +83,6 @@ class SearchInteractorTest {
   }
 
   @Test
-  void usesFallbackOnlyWhenPrimaryHasNoSongsOrFails() {
-    final TestDataAccess fallback = new TestDataAccess();
-    fallback.songs = Collections.singletonList(second);
-    final SearchInteractor search = new SearchInteractor(dataAccess, fallback, presenter);
-    final SearchInputData input = new SearchInputData("Artist");
-
-    dataAccess.songs = Collections.singletonList(first);
-    search.execute(input);
-    assertEquals(Collections.singletonList(first), presenter.result.getSongs());
-    assertEquals(0, fallback.calls);
-
-    dataAccess.songs = Collections.emptyList();
-    search.execute(input);
-    assertEquals(Collections.singletonList(second), presenter.result.getSongs());
-    assertEquals("Artist", fallback.query);
-
-    dataAccess.failure = true;
-    search.execute(input);
-    assertEquals(Collections.singletonList(second), presenter.result.getSongs());
-    assertEquals(2, fallback.calls);
-  }
-
-  @Test
   void reportsDataSourceFailure() {
     dataAccess.failure = true;
 

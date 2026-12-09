@@ -108,7 +108,7 @@ class LocalPersistenceTest {
         assertEquals(List.of("CYANIDE", "Nights", "Favorite Mistake"), demo.getTracks().stream()
                 .map(Song::getTitle).collect(Collectors.toList()));
         assertTrue(demo.getTracks().stream().allMatch(song ->
-                YouTubeMusicSearchDataAccessObject.savedVideoId(song) != null));
+                song.getId().startsWith("spotify:track:")));
         final Playlist reopened = new FilePlaylistDataAccessObject(playlists).findAll("new-user").get(0);
         assertEquals(demo.getId(), reopened.getId());
         assertEquals(demo.getTracks().get(1).getId(), reopened.getTracks().get(1).getId());

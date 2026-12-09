@@ -20,6 +20,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import javax.swing.*;
+import use_case.spotify.SpotifyConnection;
+import use_case.spotify.SpotifyPlayback;
 import use_case.suggestion.SuggestedSongsInteractor;
 
 public class PlaylistView extends JPanel {
@@ -30,7 +32,8 @@ public class PlaylistView extends JPanel {
   private final DefaultListModel<Entry> playlists = new DefaultListModel<>();
   private final CoverArtwork artwork = new CoverArtwork(this::refreshArtwork);
   private final PlaybackBar player;
-  private final YouTubePanel youtube;
+  private final SpotifyPlaybackPanel spotifyPlayer;
+  private final SpotifyConnectButton spotifyAccount;
   private final CardLayout rightCards = new CardLayout();
   private final JPanel rightPanel = new JPanel(rightCards);
   private final Set<UUID> shuffledPlaylists = new HashSet<>();
@@ -58,18 +61,20 @@ public class PlaylistView extends JPanel {
             SearchController searchController, SearchViewModel searchViewModel,
             AlbumController albumController, AlbumViewModel albumViewModel) {
     this(controller, shuffleController, viewModel, suggestedSongs, searchController, searchViewModel,
-        albumController, albumViewModel, id -> Collections.emptyList());
+        albumController, albumViewModel, null, null);
   }
 
   public PlaylistView(PlaylistController controller, ShuffleController shuffleController,
             PlaylistViewModel viewModel, SuggestedSongsInteractor suggestedSongs,
             SearchController searchController, SearchViewModel searchViewModel,
             AlbumController albumController, AlbumViewModel albumViewModel,
-            RecordingLinks recordingLinks) {
+            SpotifyConnection spotifyConnection, SpotifyPlayback playback) {
     super(new BorderLayout(0, 6));
     this.controller = controller;
     this.player = new PlaybackBar(artwork, shuffleController, this::setPlayingShuffle);
-    youtube = new YouTubePanel(player, recordingLinks);
+    spotifyPlayer = playback == null ? null : new SpotifyPlaybackPanel(player, playback);
+    spotifyAccount = spotifyConnection == null ? null
+        : new SpotifyConnectButton(this, spotifyConnection, this::spotifyAccountChanged);
     this.viewModel = viewModel;
     searchPanel = new MusicSearchPanel(searchController, searchViewModel, artwork,
         this::addSelectedSong);
@@ -79,7 +84,9 @@ public class PlaylistView extends JPanel {
     buildPicker();
     rightPanel.setPreferredSize(new Dimension(PICKER_WIDTH, 0));
     rightPanel.add(picker, "add");
-    rightPanel.add(youtube, "video");
+    if (spotifyPlayer != null) {
+      rightPanel.add(spotifyPlayer, "spotify");
+    }
 
     setPreferredSize(new Dimension(1240, 700));
     setBackground(CANVAS);
@@ -90,8 +97,8 @@ public class PlaylistView extends JPanel {
     library.add(rightPanel, BorderLayout.EAST);
     rightPanel.setVisible(false);
     player.addPropertyChangeListener("currentSong", event -> {
-      if (rightPanel.isVisible() && youtube.isVisible()) {
-        youtube.findVideo();
+      if (spotifyPlayer != null && event.getNewValue() != null) {
+        spotifyPlayer.playCurrent();
       }
     });
     add(library, BorderLayout.CENTER);
@@ -206,6 +213,10 @@ public class PlaylistView extends JPanel {
     sidebar.add(header, BorderLayout.NORTH);
     sidebar.add(new LibraryScrollPane(playlistList), BorderLayout.CENTER);
     accountSlot.setOpaque(false);
+    if (spotifyAccount != null) {
+      accountSlot.setLayout(new BorderLayout(0, 8));
+      accountSlot.add(spotifyAccount.component(), BorderLayout.NORTH);
+    }
     sidebar.add(accountSlot, BorderLayout.SOUTH);
     return sidebar;
   }
@@ -347,10 +358,20 @@ public class PlaylistView extends JPanel {
   private void resetPlayback() {
     showPicker(false);
     rightPanel.setVisible(false);
-    youtube.cancelLookup();
     player.clear();
+    if (spotifyPlayer != null) {
+      spotifyPlayer.close();
+      spotifyAccount.disconnect();
+    }
     shuffledPlaylists.clear();
     playingPlaylistId = null;
+  }
+
+  private void spotifyAccountChanged() {
+    player.clear();
+    spotifyPlayer.close();
+    suggestions.clear();
+    refreshSuggestions();
   }
 
   private void updateShuffleButton(Entry selected) {
@@ -407,8 +428,6 @@ public class PlaylistView extends JPanel {
       suggestions.clear();
     }
     if (visible) {
-      youtube.cancelLookup();
-      player.detachVideo();
       rightCards.show(rightPanel, "add");
       rightPanel.setVisible(true);
     } else if (isPickerOpen()) {
@@ -478,8 +497,10 @@ public class PlaylistView extends JPanel {
     final Entry selected = playlistList.getSelectedValue();
     if (selected != null && index >= 0 && index < tracks.size()) {
       showPicker(false);
-      rightCards.show(rightPanel, "video");
-      rightPanel.setVisible(true);
+      if (spotifyPlayer != null) {
+        rightCards.show(rightPanel, "spotify");
+        rightPanel.setVisible(true);
+      }
       library.revalidate();
       library.repaint();
       playingPlaylistId = selected.getId();

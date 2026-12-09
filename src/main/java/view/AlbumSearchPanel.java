@@ -211,7 +211,7 @@ final class AlbumSearchPanel extends JPanel {
         && trackList.getSelectedValue() != null);
     switch (status) {
       case SEARCHING:
-        message.setText("Searching MusicBrainz albums...");
+        message.setText("Searching Spotify albums...");
         break;
       case ALBUMS:
         message.setText(albums.isEmpty() ? "No albums found."
@@ -230,7 +230,7 @@ final class AlbumSearchPanel extends JPanel {
         message.setText(model.getError());
         break;
       default:
-        message.setText(busy || liveSearch.isPending() ? "Searching MusicBrainz albums..."
+        message.setText(busy || liveSearch.isPending() ? "Searching Spotify albums..."
             : "Enter an album title.");
         break;
     }

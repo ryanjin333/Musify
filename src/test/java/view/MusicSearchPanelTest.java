@@ -182,29 +182,6 @@ class MusicSearchPanelTest {
   }
 
   @Test
-  void showsFallbackSongsInTheNormalSearchList() throws Exception {
-    final Song ivy = new Song("youtube:x6QJPJO2w40", "Ivy", "Frank Ocean", "Blonde", 250, null);
-    SwingUtilities.invokeAndWait(() -> {
-      model = new SearchViewModel();
-      final SearchPresenter presenter = new SearchPresenter(model, SwingUtilities::invokeLater);
-      final SearchController controller = new SearchController(new SearchInteractor(
-          (query, mode) -> Collections.emptyList(), (query, mode) -> {
-            assertFalse(SwingUtilities.isEventDispatchThread());
-            assertEquals("Ivy Frank Ocean", query);
-            return Collections.singletonList(ivy);
-          }, presenter));
-      panel = new MusicSearchPanel(controller, model, new CoverArtwork(() -> { }),
-          selected -> { });
-      panel.submitSearch("Ivy Frank Ocean");
-    });
-    awaitCompletion();
-    SwingUtilities.invokeAndWait(() -> {
-      assertEquals(SearchViewModel.Status.RESULTS, model.getStatus());
-      assertEquals(Collections.singletonList(ivy), model.getSongs());
-    });
-  }
-
-  @Test
   void songFieldUsesVisibleSelectionColors() throws Exception {
     createPanel((query, mode) -> Collections.emptyList());
     SwingUtilities.invokeAndWait(() -> {
