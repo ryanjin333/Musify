@@ -19,7 +19,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -96,6 +98,20 @@ class LocalPersistenceTest {
         assertTrue(changed.findAll(owner).get(0).getTracks().isEmpty());
         changed.delete(owner, created.getId());
         assertTrue(new FilePlaylistDataAccessObject(playlists).findAll(owner).isEmpty());
+    }
+
+    @Test
+    void initializesAndPersistsTheThreeDemoSongs() {
+        final Path playlists = directory.resolve("playlists");
+        final Playlist demo = new FilePlaylistDataAccessObject(playlists).findAll("new-user").get(0);
+        assertEquals("Demo Playlist", demo.getName());
+        assertEquals(List.of("CYANIDE", "Nights", "Favorite Mistake"), demo.getTracks().stream()
+                .map(Song::getTitle).collect(Collectors.toList()));
+        assertTrue(demo.getTracks().stream().allMatch(song ->
+                song.getId().startsWith("spotify:track:")));
+        final Playlist reopened = new FilePlaylistDataAccessObject(playlists).findAll("new-user").get(0);
+        assertEquals(demo.getId(), reopened.getId());
+        assertEquals(demo.getTracks().get(1).getId(), reopened.getTracks().get(1).getId());
     }
 
     @Test

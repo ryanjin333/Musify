@@ -203,14 +203,15 @@ final class AlbumSearchPanel extends JPanel {
 
   private void updateControls() {
     final boolean busy = isBusy();
+    final AlbumViewModel.Status status = model.getStatus();
     back.setVisible(isTrackPage());
     open.setEnabled(!busy && model.getStatus() == AlbumViewModel.Status.ALBUMS
         && albumList.getSelectedValue() != null);
     add.setEnabled(!busy && model.getStatus() == AlbumViewModel.Status.TRACKS
         && trackList.getSelectedValue() != null);
-    switch (model.getStatus()) {
+    switch (status) {
       case SEARCHING:
-        message.setText("Searching MusicBrainz albums...");
+        message.setText("Searching Spotify albums...");
         break;
       case ALBUMS:
         message.setText(albums.isEmpty() ? "No albums found."
@@ -220,7 +221,7 @@ final class AlbumSearchPanel extends JPanel {
         message.setText("Loading tracks for " + model.getSelected().getTitle() + "...");
         break;
       case TRACKS:
-        message.setText(model.getSelected().getTitle() + " · " + tracks.size() + " tracks");
+        message.setText(model.getSelected().getTitle() + " · " + tracks.size() + " available tracks");
         break;
       case SEARCH_ERROR:
         message.setText(model.getError() + " Press Enter to retry.");
@@ -229,7 +230,7 @@ final class AlbumSearchPanel extends JPanel {
         message.setText(model.getError());
         break;
       default:
-        message.setText(busy || liveSearch.isPending() ? "Searching MusicBrainz albums..."
+        message.setText(busy || liveSearch.isPending() ? "Searching Spotify albums..."
             : "Enter an album title.");
         break;
     }

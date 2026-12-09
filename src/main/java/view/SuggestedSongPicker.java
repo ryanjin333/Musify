@@ -127,7 +127,7 @@ final class SuggestedSongPicker extends JPanel {
           final SuggestedSongsInteractor.Result result = get();
           catalog = result.getSongs();
           status.setText(catalog.isEmpty() ? "Suggestions unavailable."
-              : result.isRelated() ? "Based on this playlist" : "Popular this quarter");
+              : result.isRelated() ? "Based on this playlist" : "Your recent top tracks");
           filter();
         } catch (InterruptedException exception) {
           Thread.currentThread().interrupt();

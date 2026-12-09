@@ -1,6 +1,7 @@
 package view;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -15,6 +16,7 @@ import interface_adapter.search.SearchController;
 import interface_adapter.search.SearchPresenter;
 import interface_adapter.search.SearchViewModel;
 import interface_adapter.shuffle.ShuffleController;
+import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Rectangle;
@@ -35,6 +37,7 @@ import use_case.playlist.PlaylistDataAccessInterface;
 import use_case.playlist.PlaylistInteractor;
 import use_case.search.SearchInteractor;
 import use_case.shuffle.ShuffleInteractor;
+import use_case.spotify.SpotifyPlayback;
 import use_case.suggestion.SuggestedSongsDataAccessInterface;
 import use_case.suggestion.SuggestedSongsInteractor;
 
@@ -150,6 +153,66 @@ class SearchPlaylistViewIntegrationTest {
   }
 
   @Test
+  void startsSpotifyPlaybackWithoutOpeningASidePanel() throws Exception {
+    final Song track = new Song("spotify:track:test", "Track", "Artist", "Album", 180, null);
+    final CountDownLatch started = new CountDownLatch(1);
+    final SpotifyPlayback spotify = new SpotifyPlayback() {
+      @Override
+      public String play(Song selected) {
+        assertEquals(track, selected);
+        started.countDown();
+        return selected.getId();
+      }
+
+      @Override
+      public void setPlaying(boolean playing) { }
+
+      @Override
+      public void seek(int seconds) { }
+
+      @Override
+      public State state() {
+        return new State(track.getId(), 1, 180, true, 0, "");
+      }
+
+      @Override
+      public void close() { }
+    };
+    final PlaylistView[] views = new PlaylistView[1];
+    try {
+      SwingUtilities.invokeAndWait(() -> {
+        final PlaylistViewModel model = new PlaylistViewModel();
+        final PlaylistController controller = new PlaylistController(new PlaylistInteractor(
+            new TestStorage(new Playlist("Demo", List.of(track))), new PlaylistPresenter(model)));
+        final PlaylistView view = new PlaylistView(controller,
+            new ShuffleController(new ShuffleInteractor()), model, suggestions,
+            new SearchController(input -> { }), new SearchViewModel(),
+            new AlbumController((title, artist) -> { }, album -> { }), new AlbumViewModel(),
+            null, spotify, "", "");
+        views[0] = view;
+        view.loadPlaylists("owner");
+        final Container library = (Container) view.getComponent(0);
+        final BorderLayout layout = (BorderLayout) library.getLayout();
+        final Component picker = layout.getLayoutComponent(BorderLayout.EAST);
+        findButton(view, "Add song").doClick(0);
+        assertTrue(picker.isVisible());
+        final JList<?> tracks = find(view, JList.class, item -> item.getModel().getSize() == 1
+            && item.getModel().getElementAt(0) instanceof Song);
+        tracks.setSize(500, 200);
+        final Rectangle row = tracks.getCellBounds(0, 0);
+        tracks.dispatchEvent(new MouseEvent(tracks, MouseEvent.MOUSE_CLICKED,
+            System.currentTimeMillis(), 0, row.x + 5, row.y + 5, 2, false, MouseEvent.BUTTON1));
+        assertFalse(picker.isVisible());
+      });
+      assertTrue(started.await(5, TimeUnit.SECONDS), "Spotify never received the selected track");
+    } finally {
+      if (views[0] != null) {
+        SwingUtilities.invokeAndWait(views[0]::clearSession);
+      }
+    }
+  }
+
+  @Test
   void playbackShuffleChangesPlayingPlaylistNotOtherSelectedPlaylist() throws Exception {
     final Song one = new Song("one", "First", "Artist", "Album", 180, null);
     final Song two = new Song("two", "Second", "Artist", "Album", 180, null);
@@ -224,8 +287,8 @@ class SearchPlaylistViewIntegrationTest {
     private final List<Playlist> playlists;
     private int saves;
 
-    TestStorage(Playlist first, Playlist second) {
-      playlists = new ArrayList<>(Arrays.asList(first, second));
+    TestStorage(Playlist... initialPlaylists) {
+      playlists = new ArrayList<>(Arrays.asList(initialPlaylists));
     }
 
     @Override

@@ -3,10 +3,9 @@ package app;
 import data_access.CachingAlbumTracksDataAccessObject;
 import data_access.FilePlaylistDataAccessObject;
 import data_access.FileUserDataAccessObject;
-import data_access.ListenBrainzSongCatalog;
-import data_access.MusicBrainzAlbumDataAccessObject;
-import data_access.MusicBrainzClient;
-import data_access.MusicBrainzSearchDataAccessObject;
+import data_access.spotify.SpotifyBrowserPlayer;
+import data_access.spotify.SpotifyCatalog;
+import data_access.spotify.SpotifySession;
 import entity.UserFactory;
 import interface_adapter.ViewManagerModel;
 import interface_adapter.album.AlbumController;
@@ -33,7 +32,9 @@ import interface_adapter.signup.SignupViewModel;
 import java.awt.*;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.concurrent.TimeUnit;
 import javax.swing.*;
+import okhttp3.OkHttpClient;
 import use_case.album.AlbumSearchInteractor;
 import use_case.album.AlbumTracksInteractor;
 import use_case.change_password.ChangePasswordInputBoundary;
@@ -122,28 +123,31 @@ public class AppBuilder {
 
     final ShuffleController shuffleController = new ShuffleController(new ShuffleInteractor());
 
-    final MusicBrainzClient musicClient = new MusicBrainzClient();
-    final ListenBrainzSongCatalog songCatalog = new ListenBrainzSongCatalog(musicClient);
+    final OkHttpClient spotifyHttp = new OkHttpClient.Builder()
+        .callTimeout(8, TimeUnit.SECONDS).build();
+    final SpotifySettings spotifySettings = SpotifySettings.load(storageDirectory);
+    final SpotifySession spotify = new SpotifySession(spotifyHttp, spotifySettings.redirectUri);
+    final SpotifyCatalog catalog = new SpotifyCatalog(spotify, spotifyHttp);
+    final SpotifyBrowserPlayer playback = new SpotifyBrowserPlayer(spotify, catalog, spotifyHttp);
+    Runtime.getRuntime().addShutdownHook(new Thread(playback::close, "musify-spotify-shutdown"));
     final SearchViewModel searchViewModel = new SearchViewModel();
     final SearchPresenter searchPresenter = new SearchPresenter(
         searchViewModel, SwingUtilities::invokeLater);
-    final SearchInteractor searchInteractor = new SearchInteractor(
-        new MusicBrainzSearchDataAccessObject(musicClient, songCatalog), searchPresenter);
+    final SearchInteractor searchInteractor = new SearchInteractor(catalog, searchPresenter);
     final SearchController searchController = new SearchController(searchInteractor);
 
     final AlbumViewModel albumViewModel = new AlbumViewModel();
     final AlbumPresenter albumPresenter = new AlbumPresenter(
         albumViewModel, SwingUtilities::invokeLater);
-    final MusicBrainzAlbumDataAccessObject albumData =
-        new MusicBrainzAlbumDataAccessObject(musicClient);
     final AlbumController albumController = new AlbumController(
-        new AlbumSearchInteractor(albumData, albumPresenter),
+        new AlbumSearchInteractor(catalog, albumPresenter),
         new AlbumTracksInteractor(
-            new CachingAlbumTracksDataAccessObject(albumData), albumPresenter));
+            new CachingAlbumTracksDataAccessObject(catalog), albumPresenter));
 
     loggedInView.setPlaylistView(new PlaylistView(playlistController, shuffleController,
-        playlistViewModel, new SuggestedSongsInteractor(songCatalog), searchController, searchViewModel,
-        albumController, albumViewModel));
+        playlistViewModel, new SuggestedSongsInteractor(catalog), searchController, searchViewModel,
+        albumController, albumViewModel, spotify, playback, spotifySettings.clientId,
+        spotifySettings.redirectUri));
     return this;
   }
 

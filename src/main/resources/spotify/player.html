@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Musify Spotify Player</title></head>
+<body>
+<script>
+  let player;
+  let device = '';
+  let error = '';
+  let track = '';
+  let position = 0;
+  let wasPlaying = false;
+  let finished = 0;
+  let publication = Promise.resolve();
+  let stateVersion = 0;
+  let polling = false;
+
+  function publish(state) {
+    const current = state?.track_window?.current_track?.uri || '';
+    if (track && wasPlaying && position > 0 && state?.paused && state.position === 0 &&
+        current === track &&
+        state.duration - position < 2500) finished++;
+    position = state?.position || 0;
+    track = current;
+    wasPlaying = Boolean(state && !state.paused);
+    const body = JSON.stringify({device, error, track, position, finished,
+      duration: state?.duration || 0, playing: wasPlaying});
+    publication = publication.then(() => fetch('state', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body,
+      signal: AbortSignal.timeout(1500)
+    })).catch(() => { /* The next report can retry. */ });
+    return publication;
+  }
+
+  window.onSpotifyWebPlaybackSDKReady = () => {
+    player = new Spotify.Player({name: 'Musify', getOAuthToken: async callback => {
+      try {
+        const result = await fetch('token', {cache: 'no-store'});
+        if (!result.ok) throw new Error();
+        callback(await result.text());
+      } catch (_) {
+        error = 'Connect Spotify again to continue.';
+        await publish(null);
+      }
+    }});
+    player.addListener('ready', event => { device = event.device_id; error = ''; });
+    player.addListener('not_ready', () => { device = ''; });
+    player.addListener('player_state_changed', state => {
+      if (state) {
+        stateVersion++;
+        error = '';
+        publish(state);
+      }
+    });
+    for (const [event, message] of Object.entries({
+      initialization_error: 'Chrome could not initialize Spotify protected audio.',
+      authentication_error: 'Connect Spotify again to continue.',
+      account_error: 'A Spotify Premium account is required for playback.',
+      playback_error: 'Spotify could not play this track.',
+      autoplay_failed: 'Chrome prevented Spotify from starting playback.'
+    })) {
+      player.addListener(event, () => { error = message; });
+    }
+    setInterval(async () => {
+      if (polling) return;
+      polling = true;
+      const version = stateVersion;
+      try {
+        const state = await player.getCurrentState();
+        if (version === stateVersion) await publish(state);
+      } catch (_) {
+        /* Player may be busy. */
+      } finally {
+        polling = false;
+      }
+    }, 400);
+    player.connect();
+  };
+</script>
+<script src="https://sdk.scdn.co/spotify-player.js"></script>
+</body>
+</html>

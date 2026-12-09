@@ -147,15 +147,15 @@ final class MusicSearchPanel extends JPanel {
 
   private void updateControls() {
     final boolean busy = isSearchRunning();
+    final SearchViewModel.Status status = viewModel.getStatus();
     add.setEnabled(!busy && viewModel.getStatus() == SearchViewModel.Status.RESULTS
         && songs.getSelectedValue() != null);
-    switch (viewModel.getStatus()) {
+    switch (status) {
       case LOADING:
         message.setText("Searching songs...");
         break;
       case RESULTS:
-        message.setText(results.size() + (results.size() == 1 ? " result" : " results")
-            + " · MusicBrainz");
+        message.setText(results.size() + (results.size() == 1 ? " result" : " results"));
         break;
       case EMPTY:
         message.setText("No songs found. Try another search.");

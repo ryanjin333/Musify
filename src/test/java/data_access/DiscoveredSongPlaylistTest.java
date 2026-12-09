@@ -34,7 +34,7 @@ class DiscoveredSongPlaylistTest {
     playlists.create(OWNER, "Discovered songs");
     final UUID selected = model.getSelectedId();
     assertNotNull(selected);
-    final Song sample = SampleSongs.all().get(0);
+    final Song sample = SampleSongs.initialPlaylist().getTracks().get(0);
     final Song discovered = new Song(ID, "Discovered song", "Unknown artist",
         "Unknown album", 0, null);
     playlists.addSong(OWNER, selected, sample);
