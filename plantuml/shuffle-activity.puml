@@ -4,7 +4,8 @@ start
 :Select a playlist and start a song;
 :Copy tracks into playback queue;
 :Build shuffled or sequential index order;
-:Start selected song;
+:Select song; notify Spotify playback controller;
+:Start Spotify track and poll playback state;
 while (Playback action?) is (yes)
   if (Toggle shuffle?) then (yes)
     :Update session setting for relevant playlist;
@@ -17,20 +18,21 @@ while (Playback action?) is (yes)
     :Cycle OFF -> PLAYLIST -> SONG -> OFF;
     :Keep current song and elapsed position;
   elseif (Previous?) then (yes)
-    :Select preceding index if available;
+    :Select preceding index if available; request playback;
   else (Next or natural end)
     if (Natural end and repeat song?) then (yes)
-      :Restart current song;
+      :Select current index again; request Spotify playback;
     elseif (Next index available?) then (yes)
-      :Select next index in temporary order;
+      :Select next index; request Spotify playback;
     elseif (Repeat playlist?) then (yes)
-      :Return to first index in traversal;
+      :Return to first index; request Spotify playback;
     else (no)
-      :Stop at natural end of queue;
+      :No next index; leave completed Spotify track stopped;
     endif
   endif
   :Keep saved playlist unchanged;
 endwhile (no)
 :Clear playback modes on session reset;
+:Detach playback session; close Spotify player;
 stop
 @enduml

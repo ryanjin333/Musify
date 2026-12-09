@@ -2,42 +2,44 @@
 title Album discovery - Sequence diagram
 actor User
 participant AlbumSearchPanel as Panel
+participant LiveSearch as Live
 participant "SwingWorker\n(background thread)" as Worker
 participant AlbumController as Controller
 participant AlbumSearchInteractor as Search
 participant AlbumTracksInteractor as Tracks
 participant CachingAlbumTracksDataAccessObject as Cache
-participant MusicBrainzAlbumDataAccessObject as DAO
-participant MusicBrainzClient as Client
-participant MusicBrainz as API
+participant SpotifyCatalog as Catalog
+participant SpotifyApi as Client
+participant "Spotify Web API" as API
 participant AlbumPresenter as Presenter
 participant "Swing event queue (EDT)" as EDT
 participant AlbumViewModel as Model
 participant PlaylistView as Playlist
-User -> Panel : search(title, optional artist)
+User -> Live : Type album search text / Enter
+Live -> Model : reset()
+Live -> Panel : submitSearch() [debounced, not busy]
 Panel -> Model : beginSearch()
 Panel ->> Worker : execute()
-Worker -> Controller : search(title, artist)
-Controller -> Search : execute(title, artist)
+Worker -> Controller : search(query, empty artist)
+Controller -> Search : execute(query, artist)
 alt blank title
   Search -> Presenter : prepareFailView(message)
 else valid title
-  Search -> DAO : searchAlbums(title, artist)
-  DAO -> Client : searchReleases(expression)
-  Client -> Client : waitForRequestSlot()
-  Client -> API : GET /ws/2/release
-  API --> Client : JSON / HTTP or transport failure
-  opt Eligible transient failure and allowed cooldown
-    Client -> Client : log; wait for backoff / Retry-After
-    Client -> API : retry GET once
-    API --> Client : response / transport failure
-  end
-  Client --> DAO : JSON / IOException
+  Search -> Catalog : searchAlbums(title, artist)
+  Catalog -> Client : get(search URL)
+  Client -> API : authenticated GET /v1/search?type=album&limit=10
+  API --> Client : JSON / HTTP failure
+  note right of Client
+    SpotifySession provides or refreshes tokens.
+    One additional request after HTTP 401;
+    other errors propagate. See Spotify sequence.
+  end note
   alt success
-    DAO --> Search : List<Album>
+    Client --> Catalog : JSON
+    Catalog --> Search : List<Album>
     Search -> Presenter : prepareSuccessView(query, albums)
   else failure
-    DAO --> Search : AlbumDiscoveryException
+    Catalog --> Search : AlbumDiscoveryException
     Search -> Presenter : prepareFailView(message)
   end
 end
@@ -46,8 +48,9 @@ EDT -> Model : showAlbums / showError (guarded)
 Model -> Panel : property change
 Worker ->> EDT : done()
 EDT -> Panel : finish(worker); release reservation
-== Open selected edition ==
-User -> Panel : View tracks / double-click edition
+Panel -> Live : runIfReady()
+== Open selected album ==
+User -> Panel : View tracks / double-click album
 Panel -> Model : beginTracks(album)
 Panel ->> Worker : execute()
 Worker -> Controller : open(album)
@@ -56,27 +59,20 @@ Tracks -> Cache : loadTracks(album)
 alt cache hit
   Cache --> Tracks : read-only tracks
 else cache miss
-  Cache -> DAO : loadTracks(album)
-  DAO -> Client : lookupRelease(id)
-  Client -> Client : waitForRequestSlot()
-  Client -> API : GET /ws/2/release/{id}
-  API --> Client : JSON / HTTP or transport failure
-  opt Eligible transient failure and allowed cooldown
-    Client -> Client : log; wait for backoff / Retry-After
-    Client -> API : retry GET once
-    API --> Client : response / transport failure
+  Cache -> Catalog : loadTracks(album)
+  loop each page, while next exists and more items remain
+    Catalog -> Client : get(album tracks URL)
+    Client -> API : GET /v1/albums/{id}/tracks?limit=50&offset=...
+    API --> Client : page / error
+    Client --> Catalog : JSON / IOException
+    Catalog -> Catalog : map tracks; append in order
   end
-  note right of Client
-    Long server cooldown may prevent sending a request.
-    Invalid JSON and permanent failures are not retried.
-  end note
-  Client --> DAO : JSON / IOException
   alt success
-    DAO --> Cache : ordered List<Song>
+    Catalog --> Cache : ordered List<Song>
     Cache -> Cache : store snapshot; evict LRU if full
     Cache --> Tracks : read-only tracks
   else failure
-    DAO --> Cache : AlbumDiscoveryException
+    Catalog --> Cache : AlbumDiscoveryException
     Cache --> Tracks : propagate failure; no cache change
   end
 end
@@ -86,24 +82,25 @@ else failure
   Tracks -> Presenter : prepareFailView(message)
 end
 Presenter ->> EDT : dispatch.accept(update)
-opt Back or close before presentation
-  User -> Panel : Back / close
+opt Back / typing / close before presentation
+  User -> Panel : Back or reset
   Panel -> Model : back() / reset()
 end
 EDT -> Model : showTracks / showError
-alt still loading selected edition
+alt still loading selected album
   Model -> Panel : property change; refresh tracks/error
 else obsolete outcome
   note right of Model : Ignore stale update
 end
 Worker ->> EDT : done()
 EDT -> Panel : finish(worker); release reservation
+Panel -> Live : runIfReady()
 opt successful tracks and selected song
   User -> Panel : Add to playlist
   Panel -> Playlist : addSong.accept(selected)
   note right of Playlist
-    Existing controller and use case check recording ID,
-    save the selected user's playlist and present results.
+    Existing use case checks song ID, saves the
+    selected user's playlist and presents results.
   end note
 end
 @enduml

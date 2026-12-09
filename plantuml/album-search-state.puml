@@ -1,7 +1,7 @@
 @startuml
 title Album discovery - Presentation state and worker reservation
 [*] --> IDLE
-IDLE --> SEARCHING : submit [not busy]
+IDLE --> SEARCHING : live submit [not busy]
 SEARCHING --> ALBUMS : showAlbums (including empty)
 SEARCHING --> SEARCH_ERROR : showError
 ALBUMS --> LOADING_TRACKS : open edition [not busy]
@@ -10,16 +10,16 @@ LOADING_TRACKS --> TRACK_ERROR : showError
 LOADING_TRACKS --> ALBUMS : back / clear selected and tracks
 TRACKS --> ALBUMS : back
 TRACK_ERROR --> ALBUMS : back
-ALBUMS --> SEARCHING : submit [not busy]
-TRACKS --> SEARCHING : submit [not busy]
-TRACK_ERROR --> SEARCHING : submit [not busy]
-SEARCH_ERROR --> SEARCHING : submit [not busy]
-SEARCHING --> IDLE : reset
-ALBUMS --> IDLE : reset
-SEARCH_ERROR --> IDLE : reset
-LOADING_TRACKS --> IDLE : reset
-TRACKS --> IDLE : reset
-TRACK_ERROR --> IDLE : reset
+ALBUMS --> SEARCHING : live submit [not busy]
+TRACKS --> SEARCHING : live submit [not busy]
+TRACK_ERROR --> SEARCHING : live submit [not busy]
+SEARCH_ERROR --> SEARCHING : live submit [not busy]
+SEARCHING --> IDLE : reset / typing
+ALBUMS --> IDLE : reset / typing
+SEARCH_ERROR --> IDLE : reset / typing
+LOADING_TRACKS --> IDLE : reset / typing
+TRACKS --> IDLE : reset / typing
+TRACK_ERROR --> IDLE : reset / typing
 note right of LOADING_TRACKS
   The model accepts only the selected Album instance.
   Back or reset invalidates pending presentation.
@@ -27,8 +27,10 @@ end note
 note bottom of IDLE
   Worker reservation is separate from presentation state:
   start() sets worker; done()/finish() releases it.
-  A reset or back does not release it. Submissions and
-  track additions are blocked while it is reserved.
+  A reset or back does not release it. Track additions
+  are blocked while reserved; LiveSearch can queue a
+  new submission for runIfReady() after finish().
+  Typing clears state; resetSearch() cancels pending input.
   Stale success and error outcomes are ignored.
 end note
 @enduml

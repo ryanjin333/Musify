@@ -29,12 +29,14 @@ package entity {
     - title : String {readOnly}
     - artist : String {readOnly}
     - album : String {readOnly}
+    - releaseYear : String {readOnly}
     - durationSeconds : int {readOnly}
     - artwork : URI {readOnly}
     + getId() : String
     + getTitle() : String
     + getArtist() : String
     + getAlbum() : String
+    + getReleaseYear() : String
     + getDurationSeconds() : int
     + getArtwork() : URI
   }
@@ -68,15 +70,17 @@ note bottom of Playlist
   with the same playlist UUID.
 end note
 note bottom of Song
-  Duplicate prevention compares recording IDs
+  Duplicate prevention compares stored song IDs
   in PlaylistInteractor, not titles or object identity.
-  Unknown duration is represented by 0 in discovery;
-  artwork URI may be null.
+  Spotify tracks use spotify:track:<id>.
+  Older saved identifiers may still be present.
+  Unknown duration/year may be 0/empty; artwork may be null.
 end note
 note right of Album
-  Represents a release edition, not a release group.
+  Represents a Spotify album (spotify:album:<id>).
   Tracks are retrieved separately by the album use case.
   Song stores album title as String, not an Album reference.
-  Unknown date / territory can be empty strings.
+  Spotify catalog leaves country empty.
+  Unknown release date can also be empty.
 end note
 @enduml

@@ -5,10 +5,10 @@ skinparam shadowing false
 skinparam defaultTextAlignment center
 
 rectangle "app\nComposition root" as App #E8EDF3
-rectangle "view\nSwing GUI and playback simulation\nLoginView, SignupView, LoggedInView\nPlaylistView, MusicSearchPanel, AlbumSearchPanel" as View #E8EDF3
+rectangle "view\nSwing GUI, Spotify connection and playback\nLoginView, SignupView, LoggedInView\nPlaylistView, MusicSearchPanel, AlbumSearchPanel" as View #E8EDF3
 rectangle "interface_adapter\nControllers, presenters and view models\nAccount, playlist, playback navigation, song and album" as Adapter #E8F2FA
-rectangle "data_access\nFile DAOs, MusicBrainz adapters,\nCaching Proxy and HTTP client" as Data #E8F2FA
-rectangle "use_case\nApplication business rules\nSignup, login, logout, change password\nPlaylist, shuffle, song search, album search / tracks\nInput, output and data access boundaries" as Use #E5F3E9
+rectangle "data_access\nFile DAOs, Spotify catalog/session/player,\nCaching Proxy and Spotify HTTP client" as Data #E8F2FA
+rectangle "use_case\nApplication business rules\nSignup, login, logout, change password\nPlaylist, shuffle, song search, album search / tracks,\nsuggestions and Spotify connection/playback ports" as Use #E5F3E9
 rectangle "entity\nUser, UserFactory, Playlist, Song, Album" as Entity #D4EBDA
 
 App -down-> View : constructs
@@ -17,7 +17,7 @@ App -down-> Data : constructs
 App ..> Use : constructs interactors
 App ..> Entity : uses factory
 View -down-> Adapter : controllers / view models
-View ..> Use : SearchMode
+View ..> Use : suggestion interactor / Spotify ports
 View ..> Entity : display metadata
 Adapter -down-> Use : input ports / output interfaces
 Adapter ..> Entity : presentation data
@@ -26,10 +26,11 @@ Data ..> Entity : maps / persists entities
 Use -down-> Entity : business rules
 
 note right of Data
-  Runtime integrations: MusicBrainz via HTTPS;
-  account/session files and per-user JSON playlists.
-  Cover Art Archive is accessed by CoverArtwork
-  in the view layer, not by the use cases.
+  Runtime integrations: Spotify Web API via HTTPS;
+  OAuth PKCE and Web Playback SDK in Chrome;
+  local account/session files and per-user JSON playlists.
+  CoverArtwork loads image URLs in the view layer.
+  The Spotify catalog supplies songs, albums and suggestions.
 end note
 note bottom of Entity
   Arrows indicate source-level dependencies, not call order.

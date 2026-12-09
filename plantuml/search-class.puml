@@ -6,14 +6,22 @@ hide empty members
 package "View / framework" {
   class PlaylistView
   class MusicSearchPanel {
+    -liveSearch: LiveSearch
     ~submitSearch(text: String): void
     ~resetSearch(): void
+  }
+  class LiveSearch {
+    - debounce: Timer
+    - ready: boolean
+    ~runIfReady(): void
+    ~cancel(): void
   }
   class SwingWorker <<framework>>
   class AppBuilder
 }
 package "Interface adapters" {
   class SearchController {
+    +search(query: String): void
     +search(query: String, mode: SearchMode): void
   }
   class SearchPresenter {
@@ -55,13 +63,15 @@ package "Use cases" {
   class SearchException
 }
 package "Data access / external" {
-  class MusicBrainzSearchDataAccessObject
-  class MusicBrainzClient {
-    +searchRecordings(query: String): JSONObject
-    -getJson(url: HttpUrl): JSONObject
-    -requestOnce(request: Request): JSONObject
+  class SpotifyCatalog {
+    +searchSongs(query: String, mode: SearchMode): List<Song>
   }
-  class MusicBrainzMetadata <<utility>>
+  class SpotifyApi {
+    ~get(url: HttpUrl.Builder): JSONObject
+  }
+  class SpotifySession {
+    +accessToken(): String
+  }
 }
 class Song <<entity>>
 
@@ -69,6 +79,7 @@ PlaylistView --> MusicSearchPanel
 MusicSearchPanel --> SearchController
 MusicSearchPanel --> SearchViewModel
 MusicSearchPanel --> SwingWorker
+MusicSearchPanel --> LiveSearch
 SearchController --> SearchInputBoundary
 SearchController ..> SearchInputData
 SearchInteractor ..|> SearchInputBoundary
@@ -82,18 +93,23 @@ SearchOutputData --> "0..*" Song
 SearchPresenter ..|> SearchOutputBoundary
 SearchPresenter --> SearchViewModel
 SearchViewModel --> "0..*" Song
-MusicBrainzSearchDataAccessObject ..|> SearchDataAccessInterface
-MusicBrainzSearchDataAccessObject --> MusicBrainzClient
-MusicBrainzSearchDataAccessObject ..> MusicBrainzMetadata
-MusicBrainzSearchDataAccessObject ..> Song
+SpotifyCatalog ..|> SearchDataAccessInterface
+SpotifyCatalog --> SpotifyApi
+SpotifyApi --> SpotifySession
+SpotifyCatalog ..> Song
 AppBuilder ..> PlaylistView : constructs
 AppBuilder ..> SearchPresenter : wires dispatcher
-AppBuilder ..> MusicBrainzSearchDataAccessObject : constructs
+AppBuilder ..> SpotifyCatalog : constructs
 
-note right of MusicBrainzClient
-  Shared with album discovery.
-  Serialized pacing and at most one retry
-  for eligible transient failures.
+note right of SpotifyApi
+  Authenticated Web API requests.
+  HTTP 401 triggers token invalidation
+  and one further attempt.
+end note
+note right of LiveSearch
+  500 ms debounce or Enter; queued input
+  waits until the outstanding worker finishes.
+  The current GUI uses SearchMode.ALL.
 end note
 
 legend bottom

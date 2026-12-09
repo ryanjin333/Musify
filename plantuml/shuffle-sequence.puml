@@ -5,12 +5,18 @@ participant PlaylistView as View
 participant PlaybackBar as Player
 participant ShuffleController as Controller
 participant ShuffleInteractor as Interactor
+participant SpotifyPlaybackController as Spotify
+participant "SpotifyPlayback port" as Service
 Listener -> View : Double click song in playlist
 View -> Player : play(snapshot, index, shuffle setting)
 Player -> Controller : start(size, index, enabled)
 Controller -> Interactor : start(size, index, enabled)
 Interactor -> Interactor : rebuildOrder()
 Player -> Player : select(index)
+Player -> View : currentSong property change
+View -> Spotify : playCurrent()
+Spotify -> Player : attachVideo(session)
+Spotify ->> Service : play(song)
 Listener -> View : Toggle Shuffle
 View -> View : Update selected playlist setting
 opt selected playlist is playing
@@ -42,6 +48,9 @@ alt Manual Next
   Player -> Controller : next()
   Controller -> Interactor : next()
 else Natural end
+  Spotify -> Service : state() (poll every 300 ms)
+  Service --> Spotify : finished counter increased [seek guard allows]
+  Spotify -> Player : videoEnded(session)
   Player -> Controller : automaticNext()
   Controller -> Interactor : automaticNext()
   note right of Interactor
@@ -54,7 +63,11 @@ Interactor --> Controller : index or -1
 Controller --> Player : index or -1
 alt valid index
   Player -> Player : select(index)
+  Player -> View : currentSong property change
+  View -> Spotify : playCurrent()
+  Spotify -> Player : attachVideo(new session)
+  Spotify ->> Service : play(song)
 else end of queue
-  Player -> Player : stop timer at natural end
+  note right of Player : No valid index; no new playback request.
 end
 @enduml

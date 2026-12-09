@@ -8,27 +8,29 @@ state RESULTS : nonempty song list
 state EMPTY : successful empty list
 state ERROR : error message, no results
 
-IDLE --> LOADING : submit [worker == null]
-RESULTS --> LOADING : submit [worker == null]
-EMPTY --> LOADING : submit [worker == null]
-ERROR --> LOADING : submit [worker == null]
+IDLE --> LOADING : live submit [worker == null]
+RESULTS --> LOADING : live submit [worker == null]
+EMPTY --> LOADING : live submit [worker == null]
+ERROR --> LOADING : live submit [worker == null]
 LOADING --> RESULTS : successful response [songs found]
 LOADING --> EMPTY : successful response [no matches]
 LOADING --> ERROR : validation / API / worker failure
-LOADING --> IDLE : reset
-RESULTS --> IDLE : reset
-EMPTY --> IDLE : reset
-ERROR --> IDLE : reset
+LOADING --> IDLE : reset / typing
+RESULTS --> IDLE : reset / typing
+EMPTY --> IDLE : reset / typing
+ERROR --> IDLE : reset / typing
 
 note right of IDLE
   Late outcomes are ignored outside LOADING.
   A reset does not release an outstanding worker.
-  Search controls remain disabled until done().
+  Add action stays disabled while worker reserved.
+  Typing remains available; LiveSearch debounces input.
 end note
 note bottom of LOADING
   The worker reservation is separate from model status.
-  All submissions are ignored while worker != null,
-  even after a reset or a presenter update.
-  done() releases the worker, not the model transition.
+  LiveSearch can mark the latest submission ready
+  while worker != null. done() releases reservation
+  and calls runIfReady(). Typing resets the model;
+  resetSearch() also cancels pending input.
 end note
 @enduml
