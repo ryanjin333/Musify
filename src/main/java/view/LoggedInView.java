@@ -18,6 +18,7 @@ public class LoggedInView extends JPanel implements LoggedInViewModelListener {
   private final LoggedInViewModel loggedInViewModel;
   private final JButton account = button("", SELECTED, SIDEBAR_TEXT);
   private final JLabel accountName = label("", 13, Font.PLAIN, SIDEBAR_TEXT);
+  private final JMenuItem disconnectSpotify = menuItem("Disconnect Spotify");
   private ChangePasswordController changePasswordController;
   private LogoutController logoutController;
   private PlaylistView playlistView;
@@ -37,10 +38,13 @@ public class LoggedInView extends JPanel implements LoggedInViewModelListener {
     settings.addActionListener(event -> changePassword());
     final JMenuItem signOut = menuItem("Sign out");
     signOut.addActionListener(event -> logoutController.execute());
+    disconnectSpotify.setVisible(false);
     options.add(settings);
+    options.add(disconnectSpotify);
     options.add(signOut);
     final PopupToggle accountOptions = new PopupToggle(account, options);
     account.addActionListener(event -> {
+      options.setPreferredSize(null);
       final int menuHeight = options.getPreferredSize().height;
       options.setPopupSize(account.getWidth(), menuHeight);
       accountOptions.toggle(new Rectangle(0, 0, account.getWidth(), account.getHeight()),
@@ -55,6 +59,7 @@ public class LoggedInView extends JPanel implements LoggedInViewModelListener {
   public void setPlaylistView(PlaylistView playlistView) {
     this.playlistView = playlistView;
     this.playlistView.setAccountControl(account);
+    this.playlistView.setSpotifyDisconnectControl(disconnectSpotify);
     this.add(playlistView, BorderLayout.CENTER);
   }
 

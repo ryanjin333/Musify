@@ -5,6 +5,7 @@ import java.awt.Desktop;
 import java.io.IOException;
 import java.util.concurrent.ExecutionException;
 import javax.swing.JButton;
+import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.SwingWorker;
 import use_case.spotify.SpotifyConnection;
@@ -17,6 +18,7 @@ final class SpotifyConnectButton {
   private final Runnable updated;
   private String clientId;
   private SwingWorker<Void, Void> signIn;
+  private JMenuItem disconnectControl;
 
   SpotifyConnectButton(Component parent, SpotifyConnection connection, String clientId,
       Runnable updated) {
@@ -24,11 +26,20 @@ final class SpotifyConnectButton {
     this.connection = connection;
     this.clientId = clientId;
     this.updated = updated;
-    button.addActionListener(event -> toggle());
+    button.addActionListener(event -> connect());
   }
 
   JButton component() {
     return button;
+  }
+
+  void setDisconnectControl(JMenuItem disconnect) {
+    disconnectControl = disconnect;
+    disconnect.addActionListener(event -> {
+      disconnect();
+      updated.run();
+    });
+    refresh();
   }
 
   void disconnect() {
@@ -40,12 +51,7 @@ final class SpotifyConnectButton {
     refresh();
   }
 
-  private void toggle() {
-    if (connection.isConnected()) {
-      disconnect();
-      updated.run();
-      return;
-    }
+  private void connect() {
     if (clientId.isBlank()) {
       final String value = JOptionPane.showInputDialog(parent, "Spotify Client ID",
           "Connect Spotify", JOptionPane.PLAIN_MESSAGE);
@@ -90,9 +96,13 @@ final class SpotifyConnectButton {
   }
 
   private void refresh() {
+    final boolean connected = connection.isConnected();
+    button.setVisible(!connected);
     button.setEnabled(signIn == null);
-    button.setText(signIn != null ? "Connecting Spotify…"
-        : connection.isConnected() ? "Disconnect Spotify" : "Connect Spotify");
+    button.setText(signIn != null ? "Connecting Spotify…" : "Connect Spotify");
+    if (disconnectControl != null) {
+      disconnectControl.setVisible(connected);
+    }
   }
 
 }

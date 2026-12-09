@@ -291,6 +291,12 @@ public class PlaylistView extends JPanel {
     accountSlot.add(account, BorderLayout.CENTER);
   }
 
+  void setSpotifyDisconnectControl(JMenuItem disconnect) {
+    if (spotifyAccount != null) {
+      spotifyAccount.setDisconnectControl(disconnect);
+    }
+  }
+
   public void loadPlaylists(String username) {
     if (!username.equals(this.username)) {
       resetPlayback();
