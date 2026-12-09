@@ -144,6 +144,7 @@ final class PlaybackBar extends JPanel {
     if (index < 0 || index >= songs.size()) {
       return;
     }
+    detachVideo();
     queue = new ArrayList<>(songs);
     shuffleEnabled = shuffled;
     navigation.start(queue.size(), index, shuffled);

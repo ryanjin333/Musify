@@ -109,7 +109,7 @@ class PlaybackBarTest {
         }
       };
       try {
-        player.play(Collections.singletonList(KNOWN), 0, false);
+        player.play(Arrays.asList(UNKNOWN, KNOWN), 1, false);
         player.attachVideo(video);
         player.updateVideoPosition(video, 24, 120, false);
         assertEquals(24, slider(player).getValue());
@@ -118,6 +118,9 @@ class PlaybackBarTest {
 
         slider(player).setValue(70);
         assertEquals(Collections.singletonList(70), seeks);
+
+        player.play(Collections.singletonList(UNKNOWN), 0, false);
+        assertEquals(UNKNOWN, player.currentSong());
       } finally {
         player.clear();
       }
