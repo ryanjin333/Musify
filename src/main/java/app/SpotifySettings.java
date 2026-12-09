@@ -17,7 +17,7 @@ final class SpotifySettings {
   }
 
   static SpotifySettings load(Path storage) {
-    final Properties local = new Properties(projectDefaults());
+    final Properties local = new Properties();
     final Path file = storage.resolve("spotify.properties");
     if (Files.isRegularFile(file)) {
       try (InputStream input = Files.newInputStream(file)) {
@@ -33,15 +33,4 @@ final class SpotifySettings {
     return new SpotifySettings(clientId, redirectUri);
   }
 
-  private static Properties projectDefaults() {
-    final Properties defaults = new Properties();
-    try (InputStream resource = SpotifySettings.class.getResourceAsStream("/spotify/settings.properties")) {
-      if (resource != null) {
-        defaults.load(resource);
-      }
-    } catch (IOException | IllegalArgumentException exception) {
-      defaults.clear();
-    }
-    return defaults;
-  }
 }

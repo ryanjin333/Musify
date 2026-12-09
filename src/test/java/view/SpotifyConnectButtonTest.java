@@ -33,7 +33,7 @@ class SpotifyConnectButtonTest {
     };
     SwingUtilities.invokeAndWait(() -> {
       final SpotifyConnectButton control = new SpotifyConnectButton(new JPanel(), connection, "",
-          () -> refreshed.set(true));
+          "http://127.0.0.1:8888/callback", () -> refreshed.set(true));
       final JMenuItem disconnect = new JMenuItem("Disconnect Spotify");
       control.setDisconnectControl(disconnect);
       assertFalse(control.component().isVisible());

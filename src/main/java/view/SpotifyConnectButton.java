@@ -2,11 +2,16 @@ package view;
 
 import java.awt.Component;
 import java.awt.Desktop;
+import java.awt.GridLayout;
 import java.io.IOException;
+import java.net.URI;
 import java.util.concurrent.ExecutionException;
 import javax.swing.JButton;
+import javax.swing.JLabel;
 import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JTextField;
 import javax.swing.SwingWorker;
 import use_case.spotify.SpotifyConnection;
 
@@ -16,15 +21,17 @@ final class SpotifyConnectButton {
       LibraryStyle.SIDEBAR_TEXT);
   private final Component parent;
   private final Runnable updated;
+  private final String redirectUri;
   private String clientId;
   private SwingWorker<Void, Void> signIn;
   private JMenuItem disconnectControl;
 
-  SpotifyConnectButton(Component parent, SpotifyConnection connection, String clientId,
+  SpotifyConnectButton(Component parent, SpotifyConnection connection, String clientId, String redirectUri,
       Runnable updated) {
     this.parent = parent;
     this.connection = connection;
     this.clientId = clientId;
+    this.redirectUri = redirectUri;
     this.updated = updated;
     button.addActionListener(event -> connect());
   }
@@ -53,8 +60,7 @@ final class SpotifyConnectButton {
 
   private void connect() {
     if (clientId.isBlank()) {
-      final String value = JOptionPane.showInputDialog(parent, "Spotify Client ID",
-          "Connect Spotify", JOptionPane.PLAIN_MESSAGE);
+      final String value = promptForClientId();
       if (value == null || value.isBlank()) {
         return;
       }
@@ -93,6 +99,35 @@ final class SpotifyConnectButton {
     };
     refresh();
     signIn.execute();
+  }
+
+  private String promptForClientId() {
+    final JPanel guide = new JPanel(new GridLayout(0, 1, 0, 6));
+    final JButton dashboard = new JButton("Open Spotify Developer Dashboard");
+    dashboard.addActionListener(event -> {
+      try {
+        Desktop.getDesktop().browse(URI.create("https://developer.spotify.com/dashboard"));
+      } catch (IOException | UnsupportedOperationException | SecurityException exception) {
+        JOptionPane.showMessageDialog(parent, "Open developer.spotify.com/dashboard in your browser.");
+      }
+    });
+    guide.add(new JLabel("1. Sign in with Spotify Premium and choose Create app."));
+    guide.add(dashboard);
+    final JTextField redirect = new JTextField(redirectUri);
+    redirect.setEditable(false);
+    final JLabel redirectLabel = new JLabel("2. Add this Redirect URI, select Web API, and save.");
+    redirectLabel.setLabelFor(redirect);
+    guide.add(redirectLabel);
+    guide.add(redirect);
+    final JTextField id = new JTextField(32);
+    final JLabel idLabel = new JLabel("3. Copy the Client ID from your app and paste it here.");
+    idLabel.setLabelFor(id);
+    guide.add(idLabel);
+    guide.add(id);
+    final int choice = JOptionPane.showOptionDialog(parent, guide, "Set up Spotify",
+        JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE, null,
+        new String[]{"Connect", "Cancel"}, "Connect");
+    return choice == JOptionPane.OK_OPTION ? id.getText() : null;
   }
 
   private void refresh() {

@@ -14,15 +14,18 @@ Please see [LAB_INSTRUCTIONS.md](LAB_INSTRUCTIONS.md) for the lab instructions r
 
 1. Install Java 11 or later and Google Chrome.
 2. Open this Maven project in IntelliJ and run `app.Main`. Sign in to Musify and click
-   **Connect Spotify**. The shared Spotify app is configured in `src/main/resources/spotify/settings.properties`.
-   Development-mode users must be added under **User Management** in the
-   [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). Full playback requires
-   Spotify Premium.
-3. Finish Spotify sign-in in your browser and return to Musify. Selecting **Play** on a track
+   **Connect Spotify** to open the setup guide.
+3. Sign in to the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) with
+   your Spotify Premium account and choose **Create app**. Enter a name and description,
+   add `http://127.0.0.1:8888/callback` under **Redirect URIs**, select **Web API**,
+   accept the developer terms, and save.
+4. Copy the **Client ID** from the app overview and paste it into Musify. Click **Connect**
+   and authorize Musify using the Spotify account that created the developer app.
+5. Return to Musify and select **Play** on a track. This
    starts Spotify's official player in a background Chrome process. The playback bar controls and
    displays real Spotify playback. `MUSIFY_CHROME_PATH` can point to a custom Chrome executable.
 
 Musify uses Spotify for songs, albums, suggestions, and playback. Your Musify playlists stay local.
-Spotify sign-in is session-only and tokens are discarded when you disconnect or quit. The shared
-settings contain only the public Client ID and registered callback. To use a different Spotify app,
-override both in `~/.musify/spotify.properties` using `clientId` and `redirectUri`.
+Spotify sign-in is session-only and tokens are discarded when you disconnect or quit.
+To prefill your own Client ID, set `clientId` in `~/.musify/spotify.properties`.
+If you registered a different loopback callback, set `redirectUri` in the same file.

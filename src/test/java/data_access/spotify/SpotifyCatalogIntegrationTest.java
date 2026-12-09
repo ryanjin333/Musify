@@ -72,6 +72,11 @@ class SpotifyCatalogIntegrationTest {
         return reply(request, 401, new JSONObject());
       }
       assertEquals("Bearer fresh-test-token", request.header("Authorization"));
+      if ("/v1/me/player/pause".equals(path)) {
+        assertEquals("PUT", request.method());
+        return new Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+            .code(200).message("OK").body(ResponseBody.create("OK", null)).build();
+      }
       if ("/v1/search".equals(path)) {
         assertEquals("10", request.url().queryParameter("limit"));
         if ("album".equals(request.url().queryParameter("type"))) {
@@ -112,6 +117,7 @@ class SpotifyCatalogIntegrationTest {
     assertEquals(2, albumPages.get());
     assertEquals(2, exchanges.get());
     assertEquals(URI.create(ARTWORK), tracks.get(0).getArtwork());
+    new SpotifyApi(session, spotifyHttp).put(SpotifyApi.endpoint("me/player/pause"), null);
 
     session.disconnect();
     assertFalse(session.isConnected());

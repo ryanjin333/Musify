@@ -146,7 +146,8 @@ public class AppBuilder {
 
     loggedInView.setPlaylistView(new PlaylistView(playlistController, shuffleController,
         playlistViewModel, new SuggestedSongsInteractor(catalog), searchController, searchViewModel,
-        albumController, albumViewModel, spotify, playback, spotifySettings.clientId));
+        albumController, albumViewModel, spotify, playback, spotifySettings.clientId,
+        spotifySettings.redirectUri));
     return this;
   }
 

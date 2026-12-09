@@ -59,21 +59,23 @@ public class PlaylistView extends JPanel {
             SearchController searchController, SearchViewModel searchViewModel,
             AlbumController albumController, AlbumViewModel albumViewModel) {
     this(controller, shuffleController, viewModel, suggestedSongs, searchController, searchViewModel,
-        albumController, albumViewModel, null, null, "");
+        albumController, albumViewModel, null, null, "", "");
   }
 
   public PlaylistView(PlaylistController controller, ShuffleController shuffleController,
             PlaylistViewModel viewModel, SuggestedSongsInteractor suggestedSongs,
             SearchController searchController, SearchViewModel searchViewModel,
             AlbumController albumController, AlbumViewModel albumViewModel,
-            SpotifyConnection spotifyConnection, SpotifyPlayback playback, String spotifyClientId) {
+            SpotifyConnection spotifyConnection, SpotifyPlayback playback, String spotifyClientId,
+            String spotifyRedirectUri) {
     super(new BorderLayout(0, 6));
     this.controller = controller;
     this.player = new PlaybackBar(artwork, shuffleController, this::setPlayingShuffle);
     spotifyPlayer = playback == null ? null : new SpotifyPlaybackController(player, playback,
         message -> JOptionPane.showMessageDialog(this, message));
     spotifyAccount = spotifyConnection == null ? null
-        : new SpotifyConnectButton(this, spotifyConnection, spotifyClientId, this::spotifyAccountChanged);
+        : new SpotifyConnectButton(this, spotifyConnection, spotifyClientId, spotifyRedirectUri,
+            this::spotifyAccountChanged);
     this.viewModel = viewModel;
     searchPanel = new MusicSearchPanel(searchController, searchViewModel, artwork,
         this::addSelectedSong);
@@ -246,7 +248,7 @@ public class PlaylistView extends JPanel {
     shuffle.getAccessibleContext().setAccessibleName("Shuffle playlist");
     songActions.add(shuffle);
     heading.add(songActions, BorderLayout.SOUTH);
-    addSong.addActionListener(event -> showPicker(!isPickerOpen()));
+    addSong.addActionListener(event -> showPicker(!picker.isVisible()));
     shuffle.addActionListener(event -> shuffleSelected());
 
     final JPopupMenu options = popupMenu();
@@ -302,7 +304,7 @@ public class PlaylistView extends JPanel {
   }
 
   private void refreshPlaylists() {
-    final boolean suggestionsOpen = isPickerOpen();
+    final boolean suggestionsOpen = picker.isVisible();
     playlistList.getSelectionModel().setValueIsAdjusting(true);
     playlists.clear();
     int selectedIndex = -1;
@@ -419,12 +421,8 @@ public class PlaylistView extends JPanel {
     }
   }
 
-  private boolean isPickerOpen() {
-    return picker.isVisible();
-  }
-
   private void showPicker(boolean visible) {
-    if (!visible && isPickerOpen()) {
+    if (!visible && picker.isVisible()) {
       searchPanel.resetSearch();
       albumPanel.resetSearch();
       suggestions.clear();
@@ -437,7 +435,7 @@ public class PlaylistView extends JPanel {
 
   private void refreshSuggestions() {
     final Entry selected = playlistList.getSelectedValue();
-    if (isPickerOpen() && suggestions.isVisible() && selected != null) {
+    if (picker.isVisible() && suggestions.isVisible() && selected != null) {
       suggestions.showPlaylist(selected.getId(), selected.getTracks());
     }
   }

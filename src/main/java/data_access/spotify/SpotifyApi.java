@@ -26,31 +26,33 @@ final class SpotifyApi {
   }
 
   JSONObject get(HttpUrl.Builder url) throws IOException {
-    return request(new Request.Builder().url(url.build()));
+    try (Response response = request(new Request.Builder().url(url.build()))) {
+      final String content = response.body() == null ? "" : response.body().string();
+      return content.isEmpty() ? new JSONObject() : new JSONObject(content);
+    } catch (JSONException exception) {
+      throw new IOException("Spotify returned an invalid response.", exception);
+    }
   }
 
   void put(HttpUrl.Builder url, JSONObject body) throws IOException {
     final String content = body == null ? "" : body.toString();
-    request(new Request.Builder().url(url.build()).put(RequestBody.create(content, JSON)));
+    request(new Request.Builder().url(url.build()).put(RequestBody.create(content, JSON))).close();
   }
 
-  private JSONObject request(Request.Builder request) throws IOException {
+  private Response request(Request.Builder request) throws IOException {
     for (int attempt = 0; attempt < 2; attempt++) {
       final String access = session.accessToken();
-      try (Response response = http.newCall(request.header("Authorization", "Bearer " + access)
-          .build()).execute()) {
-        if (response.code() == 401 && attempt == 0) {
-          session.invalidate(access);
-          continue;
-        }
-        if (!response.isSuccessful()) {
-          throw new IOException("Spotify returned HTTP " + response.code() + ".");
-        }
-        final String content = response.body() == null ? "" : response.body().string();
-        return content.isEmpty() ? new JSONObject() : new JSONObject(content);
-      } catch (JSONException exception) {
-        throw new IOException("Spotify returned an invalid response.", exception);
+      final Response response = http.newCall(request.header("Authorization", "Bearer " + access)
+          .build()).execute();
+      if (response.isSuccessful()) {
+        return response;
       }
+      final int status = response.code();
+      response.close();
+      if (status != 401 || attempt != 0) {
+        throw new IOException("Spotify returned HTTP " + status + ".");
+      }
+      session.invalidate(access);
     }
     throw new IOException("Could not authenticate with Spotify.");
   }

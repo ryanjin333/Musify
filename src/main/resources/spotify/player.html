@@ -10,10 +10,11 @@
   let position = 0;
   let wasPlaying = false;
   let finished = 0;
-  let pending = false;
+  let publication = Promise.resolve();
+  let stateVersion = 0;
+  let polling = false;
 
-  async function publish(state) {
-    if (pending) return;
+  function publish(state) {
     const current = state?.track_window?.current_track?.uri || '';
     if (track && wasPlaying && position > 0 && state?.paused && state.position === 0 &&
         current === track &&
@@ -21,14 +22,13 @@
     position = state?.position || 0;
     track = current;
     wasPlaying = Boolean(state && !state.paused);
-    pending = true;
-    try {
-      await fetch('state', {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({device, error, track, position, finished,
-          duration: state?.duration || 0, playing: wasPlaying})});
-    } finally {
-      pending = false;
-    }
+    const body = JSON.stringify({device, error, track, position, finished,
+      duration: state?.duration || 0, playing: wasPlaying});
+    publication = publication.then(() => fetch('state', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body,
+      signal: AbortSignal.timeout(1500)
+    })).catch(() => { /* The next report can retry. */ });
+    return publication;
   }
 
   window.onSpotifyWebPlaybackSDKReady = () => {
@@ -44,7 +44,13 @@
     }});
     player.addListener('ready', event => { device = event.device_id; error = ''; });
     player.addListener('not_ready', () => { device = ''; });
-    player.addListener('player_state_changed', state => { if (state) error = ''; });
+    player.addListener('player_state_changed', state => {
+      if (state) {
+        stateVersion++;
+        error = '';
+        publish(state);
+      }
+    });
     for (const [event, message] of Object.entries({
       initialization_error: 'Chrome could not initialize Spotify protected audio.',
       authentication_error: 'Connect Spotify again to continue.',
@@ -55,7 +61,17 @@
       player.addListener(event, () => { error = message; });
     }
     setInterval(async () => {
-      try { await publish(await player.getCurrentState()); } catch (_) { /* Player may be busy. */ }
+      if (polling) return;
+      polling = true;
+      const version = stateVersion;
+      try {
+        const state = await player.getCurrentState();
+        if (version === stateVersion) await publish(state);
+      } catch (_) {
+        /* Player may be busy. */
+      } finally {
+        polling = false;
+      }
     }, 400);
     player.connect();
   };

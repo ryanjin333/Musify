@@ -188,7 +188,7 @@ class SearchPlaylistViewIntegrationTest {
             new ShuffleController(new ShuffleInteractor()), model, suggestions,
             new SearchController(input -> { }), new SearchViewModel(),
             new AlbumController((title, artist) -> { }, album -> { }), new AlbumViewModel(),
-            null, spotify, "");
+            null, spotify, "", "");
         views[0] = view;
         view.loadPlaylists("owner");
         final Container library = (Container) view.getComponent(0);

@@ -68,8 +68,10 @@ final class SpotifyPlaybackController {
       }
       final SpotifyPlayback.State state = spotify.state();
       if (!state.error.isBlank()) {
+        polling.stop();
         showError(state.error);
       } else if (track.equals(state.track)) {
+        waiting = 0;
         playing = state.playing;
         player.updateVideoPosition(this, state.seconds, state.duration, playing);
         if (state.finished > finished) {
@@ -79,6 +81,7 @@ final class SpotifyPlaybackController {
           }
         }
       } else if (++waiting == 45) {
+        polling.stop();
         showError("Spotify did not start this track.");
       }
     }
@@ -89,7 +92,12 @@ final class SpotifyPlaybackController {
           try {
             command.execute();
           } catch (IOException exception) {
-            SwingUtilities.invokeLater(() -> showError(exception.getMessage()));
+            SwingUtilities.invokeLater(() -> {
+              if (track.isEmpty()) {
+                polling.stop();
+              }
+              showError(exception.getMessage());
+            });
           }
         }
       });
@@ -97,7 +105,6 @@ final class SpotifyPlaybackController {
 
     private void showError(String message) {
       if (session == this) {
-        polling.stop();
         errors.accept(message);
       }
     }
