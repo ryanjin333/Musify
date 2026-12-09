@@ -97,7 +97,7 @@ public final class MusicBrainzSearchDataAccessObject implements SearchDataAccess
     int lookups = 0;
     IOException lookupFailure = null;
     for (Song song : candidates) {
-      if (!checked.add(song.getId())) {
+      if (checked.contains(song.getId())) {
         continue;
       }
       final String id = song.getId().substring(SONG_ID_PREFIX.length());
@@ -105,6 +105,7 @@ public final class MusicBrainzSearchDataAccessObject implements SearchDataAccess
         if (!verifiedLinks(id).isEmpty()) {
           matches.add(song);
         }
+        checked.add(song.getId());
       } catch (IOException exception) {
         lookupFailure = exception;
         break;
@@ -132,24 +133,38 @@ public final class MusicBrainzSearchDataAccessObject implements SearchDataAccess
 
     final String query = "recording:" + quote(song.getTitle()) + " AND artist:"
         + quote(song.getArtist());
-    for (String expression : new String[] {query + " AND video:true", query}) {
-      final JSONArray recordings = client.searchRecordings(expression).getJSONArray("recordings");
-      int lookups = 0;
-      for (int index = 0; index < recordings.length() && lookups < 4; index++) {
-        final JSONObject recording = recordings.optJSONObject(index);
-        if (recording == null) {
-          continue;
-        }
-        final String id = MusicBrainzMetadata.text(recording, "id");
-        final String artist = MusicBrainzMetadata.artistName(recording.optJSONArray("artist-credit"));
-        if (MusicBrainzMetadata.isMusicBrainzId(id)
-            && song.getTitle().equalsIgnoreCase(MusicBrainzMetadata.text(recording, "title"))
-            && song.getArtist().equalsIgnoreCase(artist) && checked.add(id)) {
-          lookups++;
-          final List<String> links = verifiedLinks(id);
-          if (!links.isEmpty()) {
-            return links;
-          }
+    try {
+      final List<String> links = findMatchingSongLinks(song, query + " AND video:true", checked);
+      if (!links.isEmpty()) {
+        return links;
+      }
+    } catch (IOException exception) {
+      if (Thread.currentThread().isInterrupted()) {
+        throw exception;
+      }
+    }
+    return findMatchingSongLinks(song, query, checked);
+  }
+
+  private List<String> findMatchingSongLinks(Song song, String expression, Set<String> checked)
+      throws IOException {
+    final JSONArray recordings = client.searchRecordings(expression).getJSONArray("recordings");
+    int lookups = 0;
+    for (int index = 0; index < recordings.length() && lookups < 4; index++) {
+      final JSONObject recording = recordings.optJSONObject(index);
+      if (recording == null) {
+        continue;
+      }
+      final String id = MusicBrainzMetadata.text(recording, "id");
+      final String artist = MusicBrainzMetadata.artistName(recording.optJSONArray("artist-credit"));
+      if (MusicBrainzMetadata.isMusicBrainzId(id)
+          && song.getTitle().equalsIgnoreCase(MusicBrainzMetadata.text(recording, "title"))
+          && song.getArtist().equalsIgnoreCase(artist) && !checked.contains(id)) {
+        lookups++;
+        final List<String> links = verifiedLinks(id);
+        checked.add(id);
+        if (!links.isEmpty()) {
+          return links;
         }
       }
     }

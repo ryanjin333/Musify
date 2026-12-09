@@ -10,6 +10,8 @@ import java.net.URI;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import okhttp3.Interceptor;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Protocol;
@@ -194,6 +196,59 @@ class MusicBrainzSearchDataAccessObjectTest {
     final List<Song> matches = dao.searchYouTubeSongs("MusicBrainz", SearchMode.ALL);
     assertEquals(1, matches.size());
     assertEquals("musicbrainz:" + SECOND_ID, matches.get(0).getId());
+  }
+
+  @Test
+  void retriesVideoVerificationWhenUnfilteredSearchReturnsTheSameRecording()
+      throws SearchException {
+    final AtomicInteger checks = new AtomicInteger();
+    final MusicBrainzSearchDataAccessObject dao = linkedSongLookup(false, chain ->
+        jsonResponse(chain, checks.getAndIncrement() == 0 ? 503 : 200,
+            "{\"type\":\"video\",\"html\":\"<iframe></iframe>\"}"));
+
+    final List<Song> matches = dao.searchYouTubeSongs("Ivy", SearchMode.TITLE);
+    assertEquals(1, matches.size());
+    assertEquals(2, checks.get());
+  }
+
+  @Test
+  void findsOlderSavedSongWhenMusicBrainzRejectsTheVideoFilter() throws Exception {
+    final MusicBrainzSearchDataAccessObject dao = linkedSongLookup(true, chain ->
+        jsonResponse(chain, 200, "{\"type\":\"video\",\"html\":\"<iframe></iframe>\"}"));
+    final Song song = new Song("saved-ivy", "Ivy", "Frank Ocean", "Blonde", 249, null);
+
+    assertEquals(List.of("https://www.youtube.com/watch?v=M7lc1UVf-VE"),
+        dao.lookupSongVideoLinks(song));
+  }
+
+  private MusicBrainzSearchDataAccessObject linkedSongLookup(boolean rejectFiltered,
+      Interceptor verification) {
+    final OkHttpClient http = new OkHttpClient.Builder().addInterceptor(chain -> {
+      final okhttp3.HttpUrl url = chain.request().url();
+      if (url.encodedPath().endsWith("/recording")) {
+        if (rejectFiltered && url.queryParameter("query").contains("video:true")) {
+          return jsonResponse(chain, 400, "{}");
+        }
+        final JSONObject ivy = recording(FIRST_ID, "Ivy").put("artist-credit", new JSONArray()
+            .put(new JSONObject().put("name", "Frank Ocean")));
+        return jsonResponse(chain, 200,
+            new JSONObject().put("recordings", new JSONArray().put(ivy)).toString());
+      }
+      return jsonResponse(chain, 200, "{\"relations\":[{\"type\":\"free streaming\","
+          + "\"url\":{\"resource\":\"https://www.youtube.com/watch?v=M7lc1UVf-VE\"}}]}");
+    }).build();
+    final long[] clock = {0};
+    final MusicBrainzClient client = new MusicBrainzClient(http, () -> clock[0],
+        nanos -> clock[0] += nanos);
+    final OkHttpClient youtube = new OkHttpClient.Builder().addInterceptor(verification).build();
+    return new MusicBrainzSearchDataAccessObject(client, Collections::emptyMap,
+        new YouTubeVideoVerifier(youtube));
+  }
+
+  private Response jsonResponse(Interceptor.Chain chain, int status, String body) {
+    return new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+        .code(status).message("Test response")
+        .body(ResponseBody.create(body, MediaType.get("application/json"))).build();
   }
 
   @Test
