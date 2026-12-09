@@ -30,7 +30,6 @@ final class MusicSearchPanel extends JPanel {
   private final SearchController controller;
   private final SearchViewModel viewModel;
   private final JTextField query = LibraryStyle.searchField("Song title or artist");
-  private final JButton youtubeMusic = YouTubeMusicSearch.button(this, query::getText);
   private final JButton add = LibraryStyle.button("Add to playlist", LibraryStyle.SELECTED,
       LibraryStyle.TEXT);
   private final JTextArea message = new JTextArea(2, 1);
@@ -85,7 +84,7 @@ final class MusicSearchPanel extends JPanel {
     message.setWrapStyleWord(true);
     message.setForeground(LibraryStyle.MUTED);
     message.setFont(query.getFont().deriveFont(12f));
-    header.add(YouTubeMusicSearch.footer(message, youtubeMusic), BorderLayout.SOUTH);
+    header.add(message, BorderLayout.SOUTH);
     return header;
   }
 
@@ -149,8 +148,6 @@ final class MusicSearchPanel extends JPanel {
   private void updateControls() {
     final boolean busy = isSearchRunning();
     final SearchViewModel.Status status = viewModel.getStatus();
-    youtubeMusic.setVisible(!busy && (status == SearchViewModel.Status.EMPTY
-        || status == SearchViewModel.Status.ERROR));
     add.setEnabled(!busy && viewModel.getStatus() == SearchViewModel.Status.RESULTS
         && songs.getSelectedValue() != null);
     switch (status) {
@@ -158,8 +155,7 @@ final class MusicSearchPanel extends JPanel {
         message.setText("Searching songs...");
         break;
       case RESULTS:
-        message.setText(results.size() + (results.size() == 1 ? " result" : " results")
-            + " · MusicBrainz");
+        message.setText(results.size() + (results.size() == 1 ? " result" : " results"));
         break;
       case EMPTY:
         message.setText("No linked songs found. Try another search.");

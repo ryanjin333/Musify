@@ -7,6 +7,7 @@ import data_access.ListenBrainzSongCatalog;
 import data_access.MusicBrainzAlbumDataAccessObject;
 import data_access.MusicBrainzClient;
 import data_access.MusicBrainzSearchDataAccessObject;
+import data_access.YouTubeMusicSearchDataAccessObject;
 import entity.UserFactory;
 import interface_adapter.ViewManagerModel;
 import interface_adapter.album.AlbumController;
@@ -33,6 +34,7 @@ import interface_adapter.signup.SignupViewModel;
 import java.awt.*;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Collections;
 import javax.swing.*;
 import use_case.album.AlbumSearchInteractor;
 import use_case.album.AlbumTracksInteractor;
@@ -130,7 +132,7 @@ public class AppBuilder {
     final MusicBrainzSearchDataAccessObject musicSearch =
         new MusicBrainzSearchDataAccessObject(musicClient, songCatalog);
     final SearchInteractor searchInteractor = new SearchInteractor(
-        musicSearch::searchYouTubeSongs, searchPresenter);
+        musicSearch::searchYouTubeSongs, new YouTubeMusicSearchDataAccessObject(), searchPresenter);
     final SearchController searchController = new SearchController(searchInteractor);
 
     final AlbumViewModel albumViewModel = new AlbumViewModel();
@@ -145,7 +147,11 @@ public class AppBuilder {
 
     loggedInView.setPlaylistView(new PlaylistView(playlistController, shuffleController,
         playlistViewModel, new SuggestedSongsInteractor(songCatalog), searchController, searchViewModel,
-        albumController, albumViewModel, musicSearch::lookupSongVideoLinks));
+        albumController, albumViewModel, song -> {
+          final String video = YouTubeMusicSearchDataAccessObject.savedVideoId(song);
+          return video == null ? musicSearch.lookupSongVideoLinks(song)
+              : Collections.singletonList(video);
+        }));
     return this;
   }
 

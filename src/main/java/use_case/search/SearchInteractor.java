@@ -4,6 +4,7 @@ import entity.Song;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -12,6 +13,7 @@ import java.util.Locale;
 public final class SearchInteractor implements SearchInputBoundary {
   private static final int PARTIAL_MATCH = 2;
   private final SearchDataAccessInterface source;
+  private final SearchDataAccessInterface fallback;
   private final SearchOutputBoundary presenter;
 
   /**
@@ -22,7 +24,13 @@ public final class SearchInteractor implements SearchInputBoundary {
    */
   public SearchInteractor(SearchDataAccessInterface dataAccessObject,
                           SearchOutputBoundary presenter) {
-    this.source = dataAccessObject;
+    this(dataAccessObject, (query, mode) -> Collections.emptyList(), presenter);
+  }
+
+  public SearchInteractor(SearchDataAccessInterface source, SearchDataAccessInterface fallback,
+                          SearchOutputBoundary presenter) {
+    this.source = source;
+    this.fallback = fallback;
     this.presenter = presenter;
   }
 
@@ -38,7 +46,7 @@ public final class SearchInteractor implements SearchInputBoundary {
     final SearchMode mode = inputData.getMode();
     final List<Song> songs;
     try {
-      songs = new ArrayList<>(source.searchSongs(query, mode));
+      songs = new ArrayList<>(findSongs(query, mode));
     } catch (SearchException exception) {
       presenter.prepareFailView("Could not search for music. Please try again.");
       return;
@@ -49,6 +57,26 @@ public final class SearchInteractor implements SearchInputBoundary {
       songs.sort(Comparator.comparingInt(song -> matchRank(song, normalizedQuery)));
     }
     presenter.prepareSuccessView(new SearchOutputData(query, songs));
+  }
+
+  private List<Song> findSongs(String query, SearchMode mode) throws SearchException {
+    SearchException primaryFailure = null;
+    try {
+      final List<Song> matches = source.searchSongs(query, mode);
+      if (!matches.isEmpty() || Thread.currentThread().isInterrupted()) {
+        return matches;
+      }
+    } catch (SearchException exception) {
+      if (Thread.currentThread().isInterrupted()) {
+        throw exception;
+      }
+      primaryFailure = exception;
+    }
+    final List<Song> matches = fallback.searchSongs(query, mode);
+    if (matches.isEmpty() && primaryFailure != null) {
+      throw primaryFailure;
+    }
+    return matches;
   }
 
   private static int matchRank(Song song, String query) {
