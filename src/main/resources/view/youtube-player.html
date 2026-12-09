@@ -40,7 +40,7 @@
         onError: event => {
           failed = true;
           error = [101, 150].includes(event.data)
-            ? 'YouTube blocks embedded playback.'
+            ? 'This upload doesn’t allow in-app playback.'
             : 'Playback failed (' + event.data + ').';
         },
         onAutoplayBlocked: () => { error = 'Press Play to start.'; }
