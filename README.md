@@ -22,9 +22,13 @@ Please see [LAB_INSTRUCTIONS.md](LAB_INSTRUCTIONS.md) for the lab instructions r
 3. Open this Maven project in IntelliJ and run `app.Main`. Sign in to Musify, then click
    **Connect Spotify**. If the project has no configured Client ID, Musify prompts for one. You can
    also set `SPOTIFY_CLIENT_ID` before launching. Musify uses PKCE and needs no client secret.
+   If reusing an existing Spotify app, set the JVM option `-Dmusify.spotify.redirectUri=...` to
+   its registered HTTP callback on `127.0.0.1`, including the port and path.
 4. Finish Spotify sign-in in your browser and return to Musify. Selecting **Play** on a track
    starts Spotify's official player in a background Chrome process. The playback bar controls and
    displays real Spotify playback. `MUSIFY_CHROME_PATH` can point to a custom Chrome executable.
 
 Musify uses Spotify for songs, albums, suggestions, and playback. Your Musify playlists stay local.
 Spotify sign-in is session-only and tokens are discarded when you disconnect or quit.
+Local app settings can also be saved in `~/.musify/spotify.properties` using `clientId` and
+`redirectUri`. This file needs only the public Spotify app settings.

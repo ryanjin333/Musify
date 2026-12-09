@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import entity.Album;
 import entity.Song;
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -39,6 +41,10 @@ class SpotifyCatalogIntegrationTest {
 
   @Test
   void authorizesWithPkceAndRefreshesForSearchAndAlbumTracks() throws Exception {
+    final String redirectUri;
+    try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+      redirectUri = "http://127.0.0.1:" + socket.getLocalPort() + "/spotify/callback";
+    }
     final AtomicReference<String> verifierHash = new AtomicReference<>();
     final AtomicInteger exchanges = new AtomicInteger();
     final AtomicInteger albumPages = new AtomicInteger();
@@ -52,6 +58,7 @@ class SpotifyCatalogIntegrationTest {
         if (exchanges.getAndIncrement() == 0) {
           assertEquals("authorization_code", field(form, "grant_type"));
           assertEquals("real-test-code", field(form, "code"));
+          assertEquals(redirectUri, field(form, "redirect_uri"));
           assertEquals(verifierHash.get(), digest(field(form, "code_verifier")));
           return reply(request, 200, new JSONObject().put("access_token", "first-test-token")
               .put("refresh_token", "test-refresh").put("expires_in", 3600));
@@ -79,15 +86,16 @@ class SpotifyCatalogIntegrationTest {
       return reply(request, 200, new JSONObject().put("items", new JSONArray().put(song()))
           .put("total", 2).put("next", page == 0 ? "next-page" : JSONObject.NULL));
     }).build();
-    final SpotifySession session = new SpotifySession(spotifyHttp);
+    final SpotifySession session = new SpotifySession(spotifyHttp, redirectUri);
     final SpotifyCatalog catalog = new SpotifyCatalog(session, spotifyHttp);
     assertThrows(SearchException.class, () -> catalog.searchSongs("Nights Frank Ocean"));
     session.connect(CLIENT, uri -> {
       final HttpUrl authorization = HttpUrl.get(uri.toString());
       assertEquals("S256", authorization.queryParameter("code_challenge_method"));
+      assertEquals(redirectUri, authorization.queryParameter("redirect_uri"));
       verifierHash.set(authorization.queryParameter("code_challenge"));
-      assertEquals(400, callback("unrelated-state", "wrong-code"));
-      assertEquals(200, callback(authorization.queryParameter("state"), "real-test-code"));
+      assertEquals(400, callback(redirectUri, "unrelated-state", "wrong-code"));
+      assertEquals(200, callback(redirectUri, authorization.queryParameter("state"), "real-test-code"));
     });
     assertTrue(session.isConnected());
 
@@ -121,8 +129,8 @@ class SpotifyCatalogIntegrationTest {
     assertEquals("spotify:track:" + TRACK, catalog.playbackUri(demo));
   }
 
-  private int callback(String state, String code) throws IOException {
-    final HttpRequest redirect = HttpRequest.newBuilder(URI.create(SpotifySession.REDIRECT_URI
+  private int callback(String redirectUri, String state, String code) throws IOException {
+    final HttpRequest redirect = HttpRequest.newBuilder(URI.create(redirectUri
         + "?state=" + state + "&code=" + code)).timeout(Duration.ofSeconds(3)).build();
     try {
       return HttpClient.newHttpClient().send(redirect, HttpResponse.BodyHandlers.discarding())

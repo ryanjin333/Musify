@@ -3,8 +3,6 @@ package view;
 import java.awt.Component;
 import java.awt.Desktop;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutionException;
 import javax.swing.JButton;
 import javax.swing.JOptionPane;
@@ -17,12 +15,14 @@ final class SpotifyConnectButton {
       LibraryStyle.SIDEBAR_TEXT);
   private final Component parent;
   private final Runnable updated;
-  private String clientId = projectClientId();
+  private String clientId;
   private SwingWorker<Void, Void> signIn;
 
-  SpotifyConnectButton(Component parent, SpotifyConnection connection, Runnable updated) {
+  SpotifyConnectButton(Component parent, SpotifyConnection connection, String clientId,
+      Runnable updated) {
     this.parent = parent;
     this.connection = connection;
+    this.clientId = clientId;
     this.updated = updated;
     button.addActionListener(event -> toggle());
   }
@@ -95,16 +95,4 @@ final class SpotifyConnectButton {
         : connection.isConnected() ? "Disconnect Spotify" : "Connect Spotify");
   }
 
-  private static String projectClientId() {
-    final String configured = System.getProperty("musify.spotify.clientId",
-        System.getenv().getOrDefault("SPOTIFY_CLIENT_ID", "")).trim();
-    if (!configured.isEmpty()) {
-      return configured;
-    }
-    try (InputStream resource = SpotifyConnectButton.class.getResourceAsStream("/spotify/client-id.txt")) {
-      return resource == null ? "" : new String(resource.readAllBytes(), StandardCharsets.UTF_8).trim();
-    } catch (IOException exception) {
-      return "";
-    }
-  }
 }

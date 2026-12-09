@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -36,17 +37,23 @@ public final class SpotifySession implements SpotifyConnection {
   private static final SecureRandom RANDOM = new SecureRandom();
   private final OkHttpClient http;
   private final Clock clock;
+  private final String redirectUri;
   private final Object refreshLock = new Object();
   private PendingLogin pending;
   private Token token;
 
   public SpotifySession(OkHttpClient http) {
-    this(http, Clock.systemUTC());
+    this(http, Clock.systemUTC(), System.getProperty("musify.spotify.redirectUri", REDIRECT_URI));
   }
 
-  SpotifySession(OkHttpClient http, Clock clock) {
+  public SpotifySession(OkHttpClient http, String redirectUri) {
+    this(http, Clock.systemUTC(), redirectUri);
+  }
+
+  SpotifySession(OkHttpClient http, Clock clock, String redirectUri) {
     this.http = http;
     this.clock = clock;
+    this.redirectUri = redirectUri;
   }
 
   @Override
@@ -54,6 +61,7 @@ public final class SpotifySession implements SpotifyConnection {
     if (clientId == null || !clientId.matches("[A-Za-z0-9]{32}")) {
       throw new IOException("Enter the Spotify Client ID from your developer dashboard.");
     }
+    final URI redirect = loopbackRedirect(redirectUri);
     final PendingLogin login = new PendingLogin();
     synchronized (this) {
       if (pending != null) {
@@ -62,19 +70,21 @@ public final class SpotifySession implements SpotifyConnection {
       pending = login;
     }
     try {
-      final HttpServer callback = HttpServer.create(new InetSocketAddress("127.0.0.1", 8888), 0);
+      final HttpServer callback = HttpServer.create(
+          new InetSocketAddress(redirect.getHost(), redirect.getPort()), 0);
       try {
-        callback.createContext("/callback", exchange -> receive(exchange, login));
+        callback.createContext(redirect.getPath(),
+            exchange -> receive(exchange, login, redirect.getPath()));
         callback.start();
         browser.open(AUTHORIZE.newBuilder()
             .addQueryParameter("client_id", clientId).addQueryParameter("response_type", "code")
-            .addQueryParameter("redirect_uri", REDIRECT_URI).addQueryParameter("scope", SCOPES)
+            .addQueryParameter("redirect_uri", redirectUri).addQueryParameter("scope", SCOPES)
             .addQueryParameter("state", login.state).addQueryParameter("code_challenge_method", "S256")
             .addQueryParameter("code_challenge", challenge(login.verifier)).build().uri());
         final String code = login.code.get(120, TimeUnit.SECONDS);
         final Token authorized = requestToken(clientId, new FormBody.Builder()
             .add("grant_type", "authorization_code").add("code", code)
-            .add("redirect_uri", REDIRECT_URI).add("code_verifier", login.verifier), "");
+            .add("redirect_uri", redirectUri).add("code_verifier", login.verifier), "");
         synchronized (this) {
           if (pending == login && !login.canceled) {
             token = authorized;
@@ -161,11 +171,27 @@ public final class SpotifySession implements SpotifyConnection {
     }
   }
 
-  private static void receive(HttpExchange exchange, PendingLogin login) throws IOException {
+  private static URI loopbackRedirect(String configured) throws IOException {
+    try {
+      final URI uri = URI.create(configured);
+      if ("http".equals(uri.getScheme()) && "127.0.0.1".equals(uri.getHost())
+          && uri.getPort() > 0 && uri.getPort() <= 65535 && uri.getUserInfo() == null
+          && uri.getQuery() == null && uri.getFragment() == null
+          && uri.getRawPath().matches("/[A-Za-z0-9/_-]+")) {
+        return uri;
+      }
+    } catch (IllegalArgumentException exception) {
+      throw new IOException("The Spotify redirect URI is invalid.", exception);
+    }
+    throw new IOException("Use the registered Spotify redirect on 127.0.0.1 with a port and path.");
+  }
+
+  private static void receive(HttpExchange exchange, PendingLogin login, String path)
+      throws IOException {
     try {
       final Map<String, String> query = queryParameters(exchange.getRequestURI().getRawQuery());
       final boolean matching = "GET".equals(exchange.getRequestMethod())
-          && "/callback".equals(exchange.getRequestURI().getPath())
+          && path.equals(exchange.getRequestURI().getPath())
           && login.state.equals(query.get("state"));
       final String code = query.get("code");
       final boolean success = matching && code != null && !code.isBlank();

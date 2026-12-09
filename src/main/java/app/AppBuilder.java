@@ -125,7 +125,8 @@ public class AppBuilder {
 
     final OkHttpClient spotifyHttp = new OkHttpClient.Builder()
         .callTimeout(8, TimeUnit.SECONDS).build();
-    final SpotifySession spotify = new SpotifySession(spotifyHttp);
+    final SpotifySettings spotifySettings = SpotifySettings.load(storageDirectory);
+    final SpotifySession spotify = new SpotifySession(spotifyHttp, spotifySettings.redirectUri);
     final SpotifyCatalog catalog = new SpotifyCatalog(spotify, spotifyHttp);
     final SpotifyBrowserPlayer playback = new SpotifyBrowserPlayer(spotify, catalog, spotifyHttp);
     Runtime.getRuntime().addShutdownHook(new Thread(playback::close, "musify-spotify-shutdown"));
@@ -145,7 +146,7 @@ public class AppBuilder {
 
     loggedInView.setPlaylistView(new PlaylistView(playlistController, shuffleController,
         playlistViewModel, new SuggestedSongsInteractor(catalog), searchController, searchViewModel,
-        albumController, albumViewModel, spotify, playback));
+        albumController, albumViewModel, spotify, playback, spotifySettings.clientId));
     return this;
   }
 

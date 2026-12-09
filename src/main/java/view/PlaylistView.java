@@ -61,20 +61,20 @@ public class PlaylistView extends JPanel {
             SearchController searchController, SearchViewModel searchViewModel,
             AlbumController albumController, AlbumViewModel albumViewModel) {
     this(controller, shuffleController, viewModel, suggestedSongs, searchController, searchViewModel,
-        albumController, albumViewModel, null, null);
+        albumController, albumViewModel, null, null, "");
   }
 
   public PlaylistView(PlaylistController controller, ShuffleController shuffleController,
             PlaylistViewModel viewModel, SuggestedSongsInteractor suggestedSongs,
             SearchController searchController, SearchViewModel searchViewModel,
             AlbumController albumController, AlbumViewModel albumViewModel,
-            SpotifyConnection spotifyConnection, SpotifyPlayback playback) {
+            SpotifyConnection spotifyConnection, SpotifyPlayback playback, String spotifyClientId) {
     super(new BorderLayout(0, 6));
     this.controller = controller;
     this.player = new PlaybackBar(artwork, shuffleController, this::setPlayingShuffle);
     spotifyPlayer = playback == null ? null : new SpotifyPlaybackPanel(player, playback);
     spotifyAccount = spotifyConnection == null ? null
-        : new SpotifyConnectButton(this, spotifyConnection, this::spotifyAccountChanged);
+        : new SpotifyConnectButton(this, spotifyConnection, spotifyClientId, this::spotifyAccountChanged);
     this.viewModel = viewModel;
     searchPanel = new MusicSearchPanel(searchController, searchViewModel, artwork,
         this::addSelectedSong);
