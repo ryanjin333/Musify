@@ -78,7 +78,7 @@ final class YouTubePanel extends JPanel {
           if (!videos.hasNext()) {
             status.setText("No video found for this song.");
           } else {
-            loadVideo(videos);
+            loadVideo(videos, 0);
           }
         } catch (InterruptedException exception) {
           Thread.currentThread().interrupt();
@@ -98,7 +98,7 @@ final class YouTubePanel extends JPanel {
     }
   }
 
-  private void loadVideo(Iterator<String> videos) {
+  private void loadVideo(Iterator<String> videos, int position) {
     cancelLookup();
     player.detachVideo();
     try {
@@ -111,7 +111,7 @@ final class YouTubePanel extends JPanel {
       repaint();
       status.setText("Loading video…");
       player.attachVideo(session);
-      session.start(videos.next());
+      session.start(videos.next(), position);
     } catch (IOException | RuntimeException | LinkageError exception) {
       status.setText("The embedded browser could not start.");
     }
@@ -159,9 +159,9 @@ final class YouTubePanel extends JPanel {
       this.alternatives = alternatives;
     }
 
-    void start(String id) {
+    void start(String id, int position) {
       final String page = "http://127.0.0.1:" + server.getAddress().getPort()
-          + "/player?video=" + id;
+          + "/player?video=" + id + "&start=" + position;
       Platform.runLater(() -> {
         Platform.setImplicitExit(false);
         final WebView view = new WebView();
@@ -186,11 +186,11 @@ final class YouTubePanel extends JPanel {
         }
       }
       if (state != null && state.optBoolean("failed")) {
-        fail(state.optString("error"));
+        fail(state.optString("error"), Math.max(0, state.optInt("position")));
       } else if (state != null && state.optBoolean("ready")) {
         publish(state);
       } else if (++loadingPolls >= LOAD_TIMEOUT_POLLS) {
-        fail("The video did not load.");
+        fail("The video did not load.", 0);
       }
     }
 
@@ -200,8 +200,6 @@ final class YouTubePanel extends JPanel {
           final String error = state.optString("error");
           if (!error.isEmpty()) {
             status.setText(error);
-          } else if (state.optBoolean("stalled")) {
-            status.setText("Playback stalled. Press Play to retry.");
           } else {
             status.setText(state.optBoolean("buffering") ? "Buffering…" : "");
           }
@@ -214,12 +212,12 @@ final class YouTubePanel extends JPanel {
       });
     }
 
-    private void fail(String message) {
+    private void fail(String message, int position) {
       polling.stop();
       SwingUtilities.invokeLater(() -> {
         if (session == this) {
           if (alternatives.hasNext()) {
-            loadVideo(alternatives);
+            loadVideo(alternatives, position);
           } else {
             player.detachVideo();
             status.setText(message);

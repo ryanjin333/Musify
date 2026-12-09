@@ -12,18 +12,22 @@
 <body>
 <div id="player"></div>
 <script>
-  const videoId = new URLSearchParams(location.search).get('video');
+  const query = new URLSearchParams(location.search);
+  const videoId = query.get('video');
+  const stallTimeoutMs = 8000;
   let player;
   let ready = false;
   let failed = false;
   let ended = false;
   let error = '';
   let bufferingSince = 0;
+  let retry = null;
   function onYouTubeIframeAPIReady() {
     player = new YT.Player('player', {
       videoId,
       playerVars: {
-        controls: 0, disablekb: 1, playsinline: 1, origin: location.origin
+        controls: 0, disablekb: 1, playsinline: 1, origin: location.origin,
+        start: Number(query.get('start') || 0)
       },
       events: {
         onReady: () => {
@@ -45,19 +49,32 @@
   }
   function snapshot() {
     const state = ready ? player.getPlayerState() : -1;
-    if (state === 3) bufferingSince = bufferingSince || Date.now();
-    else bufferingSince = 0;
-    const stalled = bufferingSince > 0 && Date.now() - bufferingSince > 8000;
+    const position = ready ? player.getCurrentTime() : 0;
+    if (ready && !failed) watchPlayback(state, position);
     const justEnded = ended;
     ended = false;
     return JSON.stringify({
       ready, error, failed, ended: justEnded,
-      position: ready ? player.getCurrentTime() : 0,
+      position,
       duration: ready ? player.getDuration() : 0,
-      stalled,
       buffering: state === 3,
-      playing: state === 1 || (state === 3 && !stalled)
+      playing: !failed && (state === 1 || state === 3)
     });
+  }
+  function watchPlayback(state, position) {
+    const now = Date.now();
+    bufferingSince = state === YT.PlayerState.BUFFERING ? bufferingSince || now : 0;
+    if (retry) {
+      if (state === YT.PlayerState.PLAYING && position > retry.position + 0.25) {
+        retry = null;
+      } else if (!error && now - retry.startedAt >= stallTimeoutMs) {
+        failed = true;
+        error = 'Playback did not resume after retrying.';
+      }
+    } else if (bufferingSince && now - bufferingSince >= stallTimeoutMs) {
+      retry = {position, startedAt: now};
+      player.loadVideoById({videoId, startSeconds: position});
+    }
   }
   function play() {
     if (!ready) return;
@@ -68,18 +85,20 @@
     if (!ready) return;
     error = '';
     const state = player.getPlayerState();
-    if (state === 3 && bufferingSince && Date.now() - bufferingSince > 8000) {
-      const position = player.getCurrentTime();
-      bufferingSince = Date.now();
-      player.loadVideoById({videoId, startSeconds: position});
-    } else if (state === 1 || state === 3) {
+    if (state === 1 || state === 3) {
+      bufferingSince = 0;
+      retry = null;
       player.pauseVideo();
     } else {
       play();
     }
   }
   function seek(seconds) {
-    if (ready) player.seekTo(seconds, true);
+    if (ready) {
+      bufferingSince = 0;
+      retry = null;
+      player.seekTo(seconds, true);
+    }
   }
 </script>
 <script src="https://www.youtube.com/iframe_api"></script>

@@ -32,6 +32,15 @@ public final class SampleSongs {
   private static final Album TAKE_TIME = new Album("Giveon",
       "When It’s All Said and Done… Take Time",
       "release-group/9dcb6a39-3b30-47c8-931a-533bb601dab8");
+  private static final List<Song> DEMO_TRACKS = List.of(
+      new Song("youtube:Jnm3ukzmJe4", "CYANIDE", "Daniel Caesar", "CASE STUDY 01", 195,
+          CASE_STUDY.artwork, "2019"),
+      new Song("youtube:Fx3b85eDQvw", "Nights", "Frank Ocean", "Blonde", 308,
+          BLONDE.artwork, "2016"),
+      new Song("youtube:Yeo9EW8Lf3M", "Favorite Mistake", "GIVĒON", "TAKE TIME", 173,
+          URI.create("https://yt3.googleusercontent.com/"
+              + "Gi3jeVxbeGEF9rdJyIYE6dyIWcocVr0bLSdS0LLNkK-9Csdow94qYCyx-49YZ_DwvJxZnEh15ZT-QrjS"
+              + "=w120-h120-l90-rj"), "2020"));
 
   private static final List<Song> SONGS = Collections.unmodifiableList(Arrays.asList(
       CASE_STUDY.song("cyanide", "CYANIDE", 195),
@@ -82,7 +91,7 @@ public final class SampleSongs {
   }
 
   static Playlist initialPlaylist() {
-    return new Playlist("Sample Playlist", SONGS.subList(0, 2));
+    return new Playlist("Demo Playlist", DEMO_TRACKS);
   }
 
   private static final class Album {
