@@ -6,13 +6,11 @@ import static util.YouTubeLink.videoId;
 import com.sun.net.httpserver.HttpServer;
 import entity.Song;
 import java.awt.BorderLayout;
-import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
-import java.net.URI;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
@@ -27,7 +25,6 @@ import javafx.scene.web.WebEngine;
 import javafx.scene.web.WebView;
 import javafx.util.Duration;
 import javax.swing.BorderFactory;
-import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
@@ -40,8 +37,6 @@ final class YouTubePanel extends JPanel {
   private final RecordingLinks recordingLinks;
   private SwingWorker<List<String>, Void> lookup;
   private final JLabel status = label("", 12, Font.PLAIN, MUTED);
-  private final JButton openOnYouTube = button("Open on YouTube", SELECTED, TEXT);
-  private URI watchTarget;
   private Session session;
 
   YouTubePanel(PlaybackBar player, RecordingLinks recordingLinks) {
@@ -50,19 +45,11 @@ final class YouTubePanel extends JPanel {
     this.recordingLinks = recordingLinks;
     setBackground(SURFACE);
     setBorder(BorderFactory.createEmptyBorder(10, 8, 8, 8));
-    final JPanel footer = new JPanel(new BorderLayout(0, 6));
-    footer.setOpaque(false);
-    footer.add(status, BorderLayout.CENTER);
-    footer.add(openOnYouTube, BorderLayout.SOUTH);
-    add(footer, BorderLayout.SOUTH);
-    openOnYouTube.setVisible(false);
-    openOnYouTube.addActionListener(event -> openVideoInBrowser());
+    add(status, BorderLayout.SOUTH);
   }
 
   void findVideo() {
     cancelLookup();
-    watchTarget = null;
-    openOnYouTube.setVisible(false);
     final Song song = player.currentSong();
     if (song == null) {
       status.setText("Select a song first.");
@@ -91,9 +78,7 @@ final class YouTubePanel extends JPanel {
           if (!videos.hasNext()) {
             status.setText("No video found for this song.");
           } else {
-            final String firstVideo = videos.next();
-            watchTarget = URI.create("https://www.youtube.com/watch?v=" + firstVideo);
-            loadVideo(firstVideo, videos, 0);
+            loadVideo(videos, 0);
           }
         } catch (InterruptedException exception) {
           Thread.currentThread().interrupt();
@@ -113,37 +98,22 @@ final class YouTubePanel extends JPanel {
     }
   }
 
-  private void loadVideo(String video, Iterator<String> alternatives, int position) {
+  private void loadVideo(Iterator<String> videos, int position) {
     cancelLookup();
     player.detachVideo();
     try {
       final JFXPanel browser = new JFXPanel();
       final HttpServer server = servePlayer();
-      session = new Session(browser, server, alternatives);
+      session = new Session(browser, server, videos);
       add(browser, BorderLayout.CENTER);
       browser.setPreferredSize(new Dimension(300, 200));
       revalidate();
       repaint();
       status.setText("Loading video…");
       player.attachVideo(session);
-      session.start(video, position);
+      session.start(videos.next(), position);
     } catch (IOException | RuntimeException | LinkageError exception) {
-      showUnavailable("The embedded browser could not start.");
-    }
-  }
-
-  private void showUnavailable(String message) {
-    status.setText(message);
-    openOnYouTube.setVisible(watchTarget != null);
-  }
-
-  private void openVideoInBrowser() {
-    if (watchTarget != null) {
-      try {
-        Desktop.getDesktop().browse(watchTarget);
-      } catch (IOException | UnsupportedOperationException | SecurityException exception) {
-        status.setText("Could not open your browser.");
-      }
+      status.setText("The embedded browser could not start.");
     }
   }
 
@@ -247,10 +217,10 @@ final class YouTubePanel extends JPanel {
       SwingUtilities.invokeLater(() -> {
         if (session == this) {
           if (alternatives.hasNext()) {
-            loadVideo(alternatives.next(), alternatives, position);
+            loadVideo(alternatives, position);
           } else {
             player.detachVideo();
-            showUnavailable(message);
+            status.setText(message);
           }
         }
       });
