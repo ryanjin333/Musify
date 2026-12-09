@@ -1,0 +1,97 @@
+@startuml
+title Spotify connection and playback - Sequence diagram
+actor User
+participant SpotifyConnectButton as Connect
+participant "SpotifyConnection\n(SpotifySession)" as Session
+participant "Default browser" as Browser
+participant "Spotify Accounts" as Accounts
+participant PlaylistView as View
+participant PlaybackBar as Bar
+participant SpotifyPlaybackController as Controller
+participant "SpotifyPlayback\n(SpotifyBrowserPlayer)" as Player
+participant SpotifyCatalog as Catalog
+participant SpotifyApi as Api
+participant "Spotify Web API" as Web
+participant "Background Chrome\nWeb Playback SDK" as SDK
+User -> Connect : Connect Spotify; enter own Client ID
+Connect ->> Session : connect(clientId, browser) [SwingWorker]
+Session -> Session : generate PKCE verifier/challenge and state; start loopback callback
+Session -> Browser : open authorization page
+Browser -> Accounts : authorize with S256 challenge
+User -> Accounts : sign in / grant access
+Accounts --> Browser : redirect to registered loopback URI
+Browser -> Session : callback(code, state)
+opt invalid callback state or request
+  Session --> Browser : HTTP 400; continue waiting for valid callback
+end
+alt valid state and authorization code
+  Session -> Accounts : POST /api/token (code + verifier)
+  Accounts --> Session : access + refresh tokens
+  Session -> Session : retain tokens in memory
+  Session --> Connect : connected
+  Connect -> View : updated.run()
+else authorization declined / timeout / token exchange failure
+  Session --> Connect : IOException
+  Connect -> User : show sign-in failure
+end
+== Select track after connection ==
+User -> View : Play selected track
+View -> Bar : play(queue, index, shuffle setting)
+Bar -> View : currentSong property change
+View -> Controller : playCurrent()
+Controller -> Bar : attachVideo(session); stop simulation clock
+Controller ->> Player : play(song) [single command executor]
+Player -> Session : accessToken()
+Player -> Catalog : playbackUri(song)
+Catalog --> Player : Spotify URI (resolve older ID if needed)
+Player -> SDK : start or reuse Chrome SDK player over loopback
+SDK -> Player : request OAuth token over loopback
+Player -> Session : accessToken()
+Player --> SDK : access token
+SDK -> Player : ready(device ID)
+Player -> Api : PUT me/player/play (device, URI)
+Api -> Session : accessToken()
+Api -> Web : authorized playback request
+Web --> Api : response
+Api --> Player : success / IOException
+Player --> Controller : track URI / error
+loop while active session
+  SDK -> Player : state (track, position, duration, finished, error)
+  Controller -> Player : state() [300 ms Swing timer]
+  Player --> Controller : latest snapshot
+  alt current track and valid state
+    Controller -> Bar : updateVideoPosition(session, position, duration, playing)
+    opt finished counter increases and seek guard allows
+      Controller -> Bar : videoEnded(session)
+      Bar -> Bar : automaticNext() via ShuffleController
+    end
+  else playback failure / timeout
+    Controller -> User : show error; stop polling
+  end
+end
+opt User toggles or seeks
+  User -> Bar : play/pause or seek
+  Bar -> Controller : attached Session.toggle() / seek(seconds)
+  Controller ->> Player : setPlaying(...) / seek(...)
+  Player -> Api : PUT play/pause/seek
+  Api -> Web : authorized control request
+end
+alt Disconnect Spotify
+  User -> Connect : Disconnect Spotify
+  Connect -> Session : disconnect()
+  Connect -> View : updated.run()
+else Log out of Musify
+  User -> View : clearSession()
+  View -> Connect : disconnect()
+  Connect -> Session : disconnect()
+end
+View -> Bar : clear(); detachVideo()
+View -> Controller : close()
+Controller ->> Player : close() [command executor]
+note right of Session : Disconnect discards tokens in memory.
+note over Session,SDK
+  Spotify Premium is required for playback. Authorization uses
+  a regular browser; audio is played by the SDK in a background
+  Chrome process. No Spotify tokens are saved with playlists.
+end note
+@enduml

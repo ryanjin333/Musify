@@ -1,53 +1,50 @@
 @startuml
 title Song search - Activity diagram
 start
-:Enter query and select All, Song title or Artist;
-if (Worker already reserved?) then (Yes)
-  :Ignore submission;
+:Enter or change song title / artist text;
+:LiveSearch clears prior results;
+if (Nonblank text?) then (yes)
+  :Wait 500 ms after typing or press Enter;
+else (no)
+  :Stay IDLE;
   stop
-else (No)
-  :Reserve worker, clear old results and enter LOADING;
-  :Execute search on background worker;
 endif
-if (Null or blank after trimming?) then (Yes)
-  :Prepare validation error;
-else (No)
-  :Trim search text;
-  :Request songs using selected search mode;
+if (Worker reserved?) then (yes)
+  :Mark latest submission ready;
+  :Wait for worker done() and runIfReady();
+endif
+:Reserve worker and enter LOADING;
+:Execute search on background thread;
+if (Valid query?) then (yes)
+  :Trim query; use SearchMode.ALL from GUI;
+  :SpotifyCatalog requests matching tracks;
   note right
-    The shared client paces requests and logs failures.
-    Eligible transient failures may trigger one retry;
-    server cooldown is respected.
+    SpotifyApi obtains a session access token.
+    HTTP 401 invalidates token and retries once.
+    Missing connection or other failures surface as errors.
   end note
-  if (Search succeeds?) then (Yes)
-    :Prepare output data with query and songs;
-  else (No: SearchException)
+  if (Search succeeds?) then (yes)
+    :Map track metadata; rank matching results;
+    :Prepare SearchOutputData;
+  else (no)
     :Prepare user-friendly search error;
   endif
+else (no)
+  :Prepare validation error;
 endif
 :Queue presenter update on EDT;
-note right
-  Closing the picker or changing accounts
-  may reset the model while work is pending.
-end note
-if (Model still LOADING when update runs?) then (Yes)
-  if (Successful response?) then (Yes)
-    if (Songs found?) then (Yes)
-      :Set RESULTS;
-    else (No)
-      :Set EMPTY;
-    endif
-  else (No)
-    :Set ERROR;
-  endif
-  :Notify view and refresh results;
-else (No)
+if (Model still LOADING?) then (yes)
+  :Set RESULTS, EMPTY or ERROR; notify view;
+else (no)
   :Discard obsolete outcome;
 endif
-:Worker done callback releases reservation and refreshes controls;
+:Worker done() releases reservation;
+:Refresh controls and runIfReady();
 note right
-  Unexpected worker failure is handled in done():
-  report error if still LOADING, then release worker.
+  Further typing resets model while a worker is active.
+  Closing picker or changing accounts cancels pending input,
+  not the outstanding worker. Unexpected worker failures
+  are reported only while LOADING.
 end note
 stop
 @enduml

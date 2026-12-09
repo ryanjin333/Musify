@@ -4,8 +4,13 @@ skinparam classAttributeIconSize 0
 hide empty members
 package view {
   class PlaylistView
+  class LiveSearch {
+    ~ runIfReady()
+    ~ cancel()
+  }
   class AlbumSearchPanel {
     - worker : SwingWorker
+    - liveSearch : LiveSearch
     - submitSearch()
     - openAt(event : MouseEvent)
     - openSelected()
@@ -83,22 +88,26 @@ package entity {
   class Song
 }
 package data_access {
-  class MusicBrainzAlbumDataAccessObject
+  class SpotifyCatalog {
+    + searchAlbums(title : String, artist : String) : List<Album>
+    + loadTracks(album : Album) : List<Song>
+  }
   class CachingAlbumTracksDataAccessObject {
     - cache : Map<String, List<Song>>
     - capacity : int
     + loadTracks(album : Album) : List<Song>
   }
-  class MusicBrainzClient {
-    + searchReleases(query : String) : JSONObject
-    + lookupRelease(releaseId : String) : JSONObject
-    - getJson(url : HttpUrl) : JSONObject
+  class SpotifyApi {
+    ~ get(url : HttpUrl.Builder) : JSONObject
   }
-  class MusicBrainzMetadata
+  class SpotifySession {
+    + accessToken() : String
+  }
 }
 class AppBuilder <<composition root>>
 PlaylistView *-- AlbumSearchPanel
 AlbumSearchPanel --> AlbumController
+AlbumSearchPanel --> LiveSearch
 AlbumSearchPanel --> AlbumViewModel : observes
 AlbumController --> AlbumSearchInputBoundary
 AlbumController --> AlbumTracksInputBoundary
@@ -116,20 +125,24 @@ AlbumViewModel --> Album
 AlbumViewModel --> Song
 AlbumSearchInteractor ..> AlbumDiscoveryException
 AlbumTracksInteractor ..> AlbumDiscoveryException
-MusicBrainzAlbumDataAccessObject ..|> AlbumSearchDataAccessInterface
-MusicBrainzAlbumDataAccessObject ..|> AlbumTracksDataAccessInterface
+SpotifyCatalog ..|> AlbumSearchDataAccessInterface
+SpotifyCatalog ..|> AlbumTracksDataAccessInterface
 CachingAlbumTracksDataAccessObject ..|> AlbumTracksDataAccessInterface
 CachingAlbumTracksDataAccessObject --> AlbumTracksDataAccessInterface : delegate
-MusicBrainzAlbumDataAccessObject --> MusicBrainzClient
-MusicBrainzAlbumDataAccessObject ..> MusicBrainzMetadata
-MusicBrainzAlbumDataAccessObject ..> Album
-MusicBrainzAlbumDataAccessObject ..> Song
+SpotifyCatalog --> SpotifyApi
+SpotifyApi --> SpotifySession
+SpotifyCatalog ..> Album
+SpotifyCatalog ..> Song
 AppBuilder ..> AlbumController : wires
 AppBuilder ..> CachingAlbumTracksDataAccessObject : wraps track source
-note right of MusicBrainzClient
-  Shared with song discovery.
-  Serialized pacing, diagnostic logging
-  and at most one eligible retry.
+note right of SpotifyApi
+  Authenticated Spotify requests.
+  Album tracks are fetched in pages;
+  HTTP 401 can trigger one token refresh retry.
+end note
+note left of LiveSearch
+  Debounce typing by 500 ms or submit on Enter.
+  GUI passes an empty separate artist argument.
 end note
 note right of AlbumSearchPanel
   The existing playlist callback adds the

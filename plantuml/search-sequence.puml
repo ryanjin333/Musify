@@ -2,76 +2,73 @@
 title Song search - Sequence diagram
 actor User
 participant "MusicSearchPanel\n(EDT)" as View
+participant LiveSearch as Live
 participant "SwingWorker\n(background)" as Worker
 participant SearchController as Controller
 participant SearchInteractor as Interactor
-participant MusicBrainzSearchDataAccessObject as DAO
-participant MusicBrainzClient as Client
-participant "MusicBrainz API" as API
+participant SpotifyCatalog as Catalog
+participant SpotifyApi as Client
+participant SpotifySession as Session
+participant "Spotify Web API" as API
 participant SearchPresenter as Presenter
 queue "Swing event queue" as EDT
 participant SearchViewModel as Model
-
-User -> View : Submit text and mode
-alt Worker already reserved
-  View -> View : Ignore submission
-else No outstanding worker
-  View -> View : Reserve worker; capture mode
-  View -> Model : beginSearch(text)
-  Model -> View : state change: LOADING
-  View ->> Worker : execute()
-  note over View,Worker
-    UI remains responsive. A close or account change
-    may call resetSearch() while the worker is active.
-    Reset clears the model but retains the worker.
-  end note
-  Worker -> Controller : search(text, mode)
-  Controller -> Interactor : execute(new SearchInputData(text, mode))
-  alt Invalid input
-    Interactor -> Presenter : prepareFailView(validation message)
-  else Valid input
-    Interactor -> DAO : searchSongs(trimmed text, mode)
-    DAO -> Client : searchRecordings(expression)
-    Client -> Client : waitForRequestSlot()
-    Client -> API : paced HTTPS GET
-    API --> Client : response / transport failure
-    opt Eligible transient failure and allowed cooldown
-      Client -> Client : log; wait for backoff / Retry-After
-      Client -> API : retry GET once
-      API --> Client : response / transport failure
+User -> Live : Type query (or press Enter)
+Live -> Model : reset()
+note over View,Live
+  Typing restarts a 500 ms debounce timer.
+  Enter requests submission immediately.
+  A ready request waits if a worker is reserved.
+end note
+Live -> View : submitSearch(latest text) [not busy]
+View -> Model : beginSearch(text)
+View ->> Worker : execute()
+Worker -> Controller : search(text)
+Controller -> Interactor : execute(new SearchInputData(text, ALL))
+alt Invalid input
+  Interactor -> Presenter : prepareFailView(message)
+else Valid input
+  Interactor -> Catalog : searchSongs(trimmed text, mode)
+  Catalog -> Client : get(search URL)
+  Client -> Session : accessToken()
+  alt Session available
+    Session --> Client : access token (refresh if expired)
+    Client -> API : GET /v1/search?type=track&limit=10
+    API --> Client : response
+    opt HTTP 401 on first attempt
+      Client -> Session : invalidate(access); accessToken()
+      Client -> API : retry authenticated GET once
+      API --> Client : response
     end
-    note right of Client
-      Long cooldown may reject a request before sending it.
-      Permanent failures and invalid JSON are not retried.
-    end note
-    alt Valid response
-      Client --> DAO : JSONObject
-      DAO -> DAO : Map recordings to Song objects
-      DAO --> Interactor : List<Song> (possibly empty)
-      Interactor -> Presenter : prepareSuccessView(outputData)
-    else Request or metadata failure
-      DAO --> Interactor : SearchException
-      Interactor -> Presenter : prepareFailView(error)
-    end
+  else No session / authorization failure
+    Session --> Client : IOException
   end
-  Presenter ->> EDT : invokeLater(model update)
-  Presenter --> Interactor : return
-  Interactor --> Controller : return
-  Controller --> Worker : return
-  EDT -> Model : showResults(...) or showError(...)
-  alt Model is LOADING
-    Model -> View : notify state (RESULTS / EMPTY / ERROR)
-    View -> View : refreshResults(); updateControls()
-  else Model was reset
-    Model -> Model : Ignore obsolete outcome
+  alt Valid response
+    Client --> Catalog : JSONObject
+    Catalog -> Catalog : map tracks to Song entities
+    Catalog --> Interactor : List<Song> (possibly empty)
+    Interactor -> Interactor : rank ALL-mode matches
+    Interactor -> Presenter : prepareSuccessView(outputData)
+  else Request or metadata failure
+    Catalog --> Interactor : SearchException
+    Interactor -> Presenter : prepareFailView(error)
   end
-  Worker ->> EDT : schedule done() callback
-  EDT -> View : finishSearch(worker)
-  View -> Worker : get() (already completed)
-  note right of View
-    Unexpected execution failure is reported
-    only if model is still LOADING.
-  end note
-  View -> View : finally: clear worker; updateControls()
 end
+Presenter ->> EDT : dispatch.accept(update)
+opt New typing or picker reset while worker reserved
+  Live -> Model : reset()
+end
+EDT -> Model : showResults(...) / showError(...)
+alt Model still LOADING
+  Model -> View : notify state; refresh results
+else Model reset
+  Model -> Model : ignore obsolete outcome
+end
+Worker ->> EDT : done()
+EDT -> View : finishSearch(worker)
+View -> View : get(); release worker; updateControls()
+View -> Live : runIfReady()
+note right of Live
+  Pending nonblank input can submit the next search.
+end note
 @enduml

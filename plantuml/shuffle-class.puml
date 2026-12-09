@@ -15,8 +15,22 @@ package view {
     - shuffleEnabled : boolean
     ~ play(songs : List<Song>, index : int, shuffled : boolean)
     ~ setShuffleEnabled(enabled : boolean)
+    - video : Video
+    ~ attachVideo(source : Video)
+    ~ videoEnded(source : Video)
+    ~ updateVideoPosition(source : Video, position : int, length : int, playing : boolean)
     - advance()
   }
+  interface "PlaybackBar.Video" as Video {
+    + seek(seconds : int)
+    + toggle()
+    + stop()
+  }
+  class SpotifyPlaybackController {
+    ~ playCurrent()
+    ~ close()
+  }
+  class "SpotifyPlaybackController.Session" as Session
 }
 package interface_adapter.shuffle {
   class ShuffleController
@@ -48,10 +62,27 @@ package use_case.shuffle {
     - rebuildOrder()
   }
 }
+package use_case.spotify {
+  interface SpotifyPlayback {
+    + play(song : Song) : String
+    + setPlaying(playing : boolean)
+    + seek(seconds : int)
+    + state() : State
+    + close()
+  }
+}
+class SpotifyBrowserPlayer
 class Song <<entity>>
 class AppBuilder <<composition root>>
 PlaylistView *-- PlaybackBar
 PlaybackBar --> ShuffleController
+PlaylistView *-- SpotifyPlaybackController
+SpotifyPlaybackController --> PlaybackBar
+SpotifyPlaybackController --> SpotifyPlayback
+SpotifyPlaybackController *-- Session
+Session ..|> Video
+PlaybackBar --> Video : attached session
+SpotifyBrowserPlayer ..|> SpotifyPlayback
 ShuffleController --> ShuffleInputBoundary
 ShuffleInteractor ..|> ShuffleInputBoundary
 PlaybackBar --> Song : queue snapshot
@@ -60,6 +91,13 @@ ShuffleInteractor --> RepeatMode
 PlaylistView ..> PlaybackBar : updates shuffle setting
 AppBuilder ..> ShuffleController : constructs
 AppBuilder ..> ShuffleInteractor : injects
+AppBuilder ..> SpotifyBrowserPlayer : constructs
+note right of Session
+  Polls Spotify state every 300 ms;
+  videoEnded() drives automaticNext().
+  Video is the existing bridge interface name,
+  not a claim of Spotify video playback.
+end note
 note bottom of ShuffleInteractor
   No storage dependency. The temporary index order
   is separate from the saved playlist.
