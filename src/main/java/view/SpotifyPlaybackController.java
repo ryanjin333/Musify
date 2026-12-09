@@ -1,23 +1,19 @@
 package view;
 
 import entity.Song;
-import java.awt.BorderLayout;
-import java.awt.Font;
 import java.io.IOException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import javax.swing.BorderFactory;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
+import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import use_case.spotify.SpotifyPlayback;
 
-final class SpotifyPlaybackPanel extends JPanel {
-  private final JLabel status = LibraryStyle.label("", 12, Font.PLAIN, LibraryStyle.MUTED);
+final class SpotifyPlaybackController {
   private final PlaybackBar player;
   private final SpotifyPlayback spotify;
+  private final Consumer<String> errors;
   private final ExecutorService commands = Executors.newSingleThreadExecutor(task -> {
     final Thread thread = new Thread(task, "musify-spotify-playback");
     thread.setDaemon(true);
@@ -25,14 +21,10 @@ final class SpotifyPlaybackPanel extends JPanel {
   });
   private Session session;
 
-  SpotifyPlaybackPanel(PlaybackBar player, SpotifyPlayback spotify) {
-    super(new BorderLayout());
+  SpotifyPlaybackController(PlaybackBar player, SpotifyPlayback spotify, Consumer<String> errors) {
     this.player = player;
     this.spotify = spotify;
-    setBackground(LibraryStyle.SURFACE);
-    setBorder(BorderFactory.createEmptyBorder(14, 12, 14, 12));
-    add(LibraryStyle.label("Spotify", 14, Font.BOLD, LibraryStyle.TEXT), BorderLayout.NORTH);
-    add(status, BorderLayout.CENTER);
+    this.errors = errors;
   }
 
   void playCurrent() {
@@ -43,7 +35,6 @@ final class SpotifyPlaybackPanel extends JPanel {
     final Session started = new Session();
     player.attachVideo(started);
     session = started;
-    status.setText("Connecting to Spotify player…");
     started.polling.start();
     started.run(() -> {
       final long finished = spotify.state().finished;
@@ -52,7 +43,6 @@ final class SpotifyPlaybackPanel extends JPanel {
         if (session == started) {
           started.track = track;
           started.finished = finished;
-          status.setText("Starting playback…");
         }
       });
     });
@@ -61,7 +51,6 @@ final class SpotifyPlaybackPanel extends JPanel {
   void close() {
     player.detachVideo();
     commands.execute(spotify::close);
-    status.setText("");
   }
 
   private final class Session implements PlaybackBar.Video {
@@ -81,7 +70,6 @@ final class SpotifyPlaybackPanel extends JPanel {
       if (!state.error.isBlank()) {
         showError(state.error);
       } else if (track.equals(state.track)) {
-        status.setText("");
         playing = state.playing;
         player.updateVideoPosition(this, state.seconds, state.duration, playing);
         if (state.finished > finished) {
@@ -110,7 +98,7 @@ final class SpotifyPlaybackPanel extends JPanel {
     private void showError(String message) {
       if (session == this) {
         polling.stop();
-        status.setText("<html>" + message + "</html>");
+        errors.accept(message);
       }
     }
 

@@ -32,10 +32,8 @@ public class PlaylistView extends JPanel {
   private final DefaultListModel<Entry> playlists = new DefaultListModel<>();
   private final CoverArtwork artwork = new CoverArtwork(this::refreshArtwork);
   private final PlaybackBar player;
-  private final SpotifyPlaybackPanel spotifyPlayer;
+  private final SpotifyPlaybackController spotifyPlayer;
   private final SpotifyConnectButton spotifyAccount;
-  private final CardLayout rightCards = new CardLayout();
-  private final JPanel rightPanel = new JPanel(rightCards);
   private final Set<UUID> shuffledPlaylists = new HashSet<>();
   private UUID playingPlaylistId;
   private final JPanel picker = panel(new BorderLayout(0, 4), SURFACE);
@@ -72,7 +70,8 @@ public class PlaylistView extends JPanel {
     super(new BorderLayout(0, 6));
     this.controller = controller;
     this.player = new PlaybackBar(artwork, shuffleController, this::setPlayingShuffle);
-    spotifyPlayer = playback == null ? null : new SpotifyPlaybackPanel(player, playback);
+    spotifyPlayer = playback == null ? null : new SpotifyPlaybackController(player, playback,
+        message -> JOptionPane.showMessageDialog(this, message));
     spotifyAccount = spotifyConnection == null ? null
         : new SpotifyConnectButton(this, spotifyConnection, spotifyClientId, this::spotifyAccountChanged);
     this.viewModel = viewModel;
@@ -82,11 +81,7 @@ public class PlaylistView extends JPanel {
         this::addSelectedSong);
     suggestions = new SuggestedSongPicker(suggestedSongs, artwork, this::addSelectedSong);
     buildPicker();
-    rightPanel.setPreferredSize(new Dimension(PICKER_WIDTH, 0));
-    rightPanel.add(picker, "add");
-    if (spotifyPlayer != null) {
-      rightPanel.add(spotifyPlayer, "spotify");
-    }
+    picker.setPreferredSize(new Dimension(PICKER_WIDTH, 0));
 
     setPreferredSize(new Dimension(1240, 700));
     setBackground(CANVAS);
@@ -94,8 +89,8 @@ public class PlaylistView extends JPanel {
     library.setOpaque(false);
     library.add(buildSidebar(), BorderLayout.WEST);
     library.add(buildTrackPane(), BorderLayout.CENTER);
-    library.add(rightPanel, BorderLayout.EAST);
-    rightPanel.setVisible(false);
+    library.add(picker, BorderLayout.EAST);
+    picker.setVisible(false);
     player.addPropertyChangeListener("currentSong", event -> {
       if (spotifyPlayer != null && event.getNewValue() != null) {
         spotifyPlayer.playCurrent();
@@ -363,10 +358,11 @@ public class PlaylistView extends JPanel {
 
   private void resetPlayback() {
     showPicker(false);
-    rightPanel.setVisible(false);
     player.clear();
     if (spotifyPlayer != null) {
       spotifyPlayer.close();
+    }
+    if (spotifyAccount != null) {
       spotifyAccount.disconnect();
     }
     shuffledPlaylists.clear();
@@ -424,7 +420,7 @@ public class PlaylistView extends JPanel {
   }
 
   private boolean isPickerOpen() {
-    return rightPanel.isVisible() && picker.isVisible();
+    return picker.isVisible();
   }
 
   private void showPicker(boolean visible) {
@@ -433,12 +429,7 @@ public class PlaylistView extends JPanel {
       albumPanel.resetSearch();
       suggestions.clear();
     }
-    if (visible) {
-      rightCards.show(rightPanel, "add");
-      rightPanel.setVisible(true);
-    } else if (isPickerOpen()) {
-      rightPanel.setVisible(false);
-    }
+    picker.setVisible(visible);
     refreshSuggestions();
     library.revalidate();
     library.repaint();
@@ -503,12 +494,6 @@ public class PlaylistView extends JPanel {
     final Entry selected = playlistList.getSelectedValue();
     if (selected != null && index >= 0 && index < tracks.size()) {
       showPicker(false);
-      if (spotifyPlayer != null) {
-        rightCards.show(rightPanel, "spotify");
-        rightPanel.setVisible(true);
-      }
-      library.revalidate();
-      library.repaint();
       playingPlaylistId = selected.getId();
       player.play(Collections.list(tracks.elements()), index,
           shuffledPlaylists.contains(playingPlaylistId));
